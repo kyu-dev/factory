@@ -205,18 +205,4 @@ describe("factory CLI", () => {
     expect(result.status).toBe(2);
     expect(result.json).toMatchObject({ error: { code: "USAGE", message: "unknown command 'frobnicate'" } });
   });
-
-  it("installs the orchestrator skills", async () => {
-    const claudeHome = temporaryDirectory();
-
-    const result = cli(temporaryDirectory(), temporaryDirectory(), ["skills", "install", "--json"], { CLAUDE_CONFIG_DIR: claudeHome });
-
-    expect(result.status).toBe(0);
-    expect(result.json).toEqual({
-      harness: "claude-code",
-      directory: join(claudeHome, "skills"),
-      skills: ["factory-configure", "factory-init", "factory-run", "factory-status"],
-    });
-    expect(await readFile(join(claudeHome, "skills", "factory-run", "SKILL.md"), "utf8")).toContain("name: factory-run");
-  });
 });

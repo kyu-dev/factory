@@ -120,7 +120,6 @@ Every command accepts `--json` (one JSON document on stdout; progress goes to st
 | `factory runs [--project <id>] [--all] [--limit <n>]` | List runs, newest first. |
 | `factory stop <run-id> [--timeout <seconds>]` | Interrupt a running run (resumable). |
 | `factory abandon <run-id>` | Mark a run as never to be resumed. |
-| `factory skills install [--harness claude-code\|pi]` | Install the orchestrator skills. |
 
 Errors are printed as `{ "error": { "code", "message", "details"? } }` with `--json`. Exit codes are stable:
 
@@ -138,11 +137,10 @@ Errors are printed as `{ "error": { "code", "message", "details"? } }` with `--j
 
 ## Driving Factory with an agent
 
-An orchestrator agent (Claude Code, Pi…) works above the factory: it initializes, configures, launches, monitors and resumes runs through the CLI, for example overnight. Install its skills:
+An orchestrator agent (Claude Code, Pi…) works above the factory: it initializes, configures, launches, monitors and resumes runs through the CLI, for example overnight. Install its skills with the [`skills` CLI](https://github.com/vercel-labs/skills), from a local clone or a GitHub `owner/repo`; `--global` installs them into `~/.agents/skills` and links them into the detected agents:
 
 ```bash
-factory skills install                  # ~/.claude/skills (or $CLAUDE_CONFIG_DIR/skills)
-factory skills install --harness pi     # ~/.pi/agent/skills (or $PI_CODING_AGENT_DIR/skills)
+npx skills add <factory repository> --global
 ```
 
 | Skill | Purpose |

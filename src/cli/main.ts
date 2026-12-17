@@ -19,7 +19,6 @@ import {
   type StatusCommandOptions,
   type StopCommandOptions,
 } from "./commands/runs.ts";
-import { skillsInstallCommand, type SkillsInstallOptions } from "./commands/skills.ts";
 import type { CommandContext, CommandRunner } from "./context.ts";
 import { ExitCode, type ExitCodeValue } from "./exit-codes.ts";
 import { Output, type Streams } from "./output.ts";
@@ -138,14 +137,6 @@ function buildProgram(run: CommandRunner, streams: Streams): Command {
     .description("mark a run as abandoned so that it is never resumed")
     .argument("<run-id>")
     .action((runId: string) => run((context) => abandonCommand(context, runId)));
-
-  program
-    .command("skills")
-    .description("manage the skills that let an orchestrator agent drive Factory")
-    .command("install")
-    .description("install the Factory skills for an orchestrator harness")
-    .addOption(harnessOption())
-    .action((options: SkillsInstallOptions) => run((context) => skillsInstallCommand(context, options)));
 
   return program;
 }
