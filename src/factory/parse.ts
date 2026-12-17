@@ -407,7 +407,7 @@ function reportWarnings(
 
   const lastGate = findLastIndex(flow, (step) => step.kind === "gate");
   if (lastGate === -1) {
-    issues.warning(["flow"], "has no gate: Factory commits only when a gate passes, so nothing will be committed");
+    issues.warning(["flow"], "has no gate: the factory commits only when a gate passes, so nothing will be committed");
     return;
   }
   for (const step of flow.slice(lastGate + 1)) {

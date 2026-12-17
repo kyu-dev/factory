@@ -30,7 +30,7 @@ export function buildAgentPrompt(input: AgentPromptInput): string {
 
 export function buildVerdictRepairPrompt(verdictPath: string, problem: string): string {
   return [
-    `Factory could not read your verdict from ${verdictPath}: ${problem}.`,
+    `The factory could not read your verdict from ${verdictPath}: ${problem}.`,
     `Write that file again as JSON, for example: ${VERDICT_EXAMPLE}`,
     VERDICT_RULES,
     "Do not change anything else.",
@@ -39,9 +39,9 @@ export function buildVerdictRepairPrompt(verdictPath: string, problem: string): 
 
 function factoryRules(input: AgentPromptInput): string {
   const rules = [
-    `You are the "${input.agent.name}" agent of a Factory software factory, working in an isolated git worktree: ${input.worktree}.`,
+    `You are the "${input.agent.name}" agent of a software factory, working in an isolated git worktree: ${input.worktree}.`,
     `All changes made during this run are visible with \`git diff ${input.baseCommit}\`.`,
-    "Never commit, push, create branches or tags, stash, or rewrite git history: Factory commits the work itself.",
+    "Never commit, push, create branches or tags, stash, or rewrite git history: the factory commits the work itself.",
   ];
   if (input.commitMessagePath !== null) {
     rules.push(
@@ -50,7 +50,7 @@ function factoryRules(input: AgentPromptInput): string {
   }
   if (input.verdictPath !== null) {
     rules.push(
-      `Factory reads your verdict only from the file ${input.verdictPath}, not from your messages. Write it there as JSON before you finish, for example: ${VERDICT_EXAMPLE}`,
+      `The factory reads your verdict only from the file ${input.verdictPath}, not from your messages. Write it there as JSON before you finish, for example: ${VERDICT_EXAMPLE}`,
       VERDICT_RULES,
     );
   }

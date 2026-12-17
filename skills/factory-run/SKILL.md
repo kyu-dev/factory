@@ -1,9 +1,9 @@
 ---
 name: factory-run
-description: Launch a Factory software factory run on a task or a spec and follow it to completion. Use when the user asks to build, implement or fix something with Factory or with the factory, or to run a spec from the project memory.
+description: Launch a software factory run on a task or a spec and follow it to completion. Use when the user asks to build, implement or fix something with the factory, or to run a spec from the project memory.
 ---
 
-# Run a Factory factory
+# Run a factory
 
 A run creates an isolated git worktree on branch `factory/<run-id>`, runs the setup commands, then executes the flow of `factory.yaml`. It commits after each gate that passes and leaves the branch in the worktree when it ends.
 
@@ -56,4 +56,4 @@ When the run ends, report to the user: final status, the branch and worktree, th
 | 6 | The run was interrupted. |
 | 7 | Environment failure (git, state files, background start). |
 
-`RECURSIVE_RUN` means you are inside a Factory run (an agent of a factory): factories cannot be launched from there.
+`RECURSIVE_RUN` means you are inside a run (an agent of a factory): factories cannot be launched from there.

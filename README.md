@@ -96,11 +96,11 @@ flow:
    { "pass": false, "findings": [{ "file": "src/x.ts", "line": 12, "issue": "..." }] }
    ```
 
-   Factory gives the path in the prompt (and in `FACTORY_VERDICT_PATH`). A missing or invalid file gets one repair request with the validation error; if it is still invalid, the step errors. `pass: false` requires at least one finding.
+   The factory gives the path in the prompt (and in `FACTORY_VERDICT_PATH`). A missing or invalid file gets one repair request with the validation error; if it is still invalid, the step errors. `pass: false` requires at least one finding.
 6. **Errors.** Harness errors (crash, API error, exhausted credits) are retried when `on_fail: retry`; they are never sent to another agent, so a judge that crashes stops the run instead of bouncing work back to the coder.
-7. **Commits.** Agents are told never to commit. Factory commits all changes each time a gate passes. The message comes from the agents: every agent except judges is asked to write one describing all uncommitted changes, following the conventions of the repository, to `runs/<run-id>/<NNNN>-<step>/commit-message.txt`. The last one written since the previous gate is used; without one, the subject is `factory: checkpoint`. Factory adds `Factory-Run` and `Factory-Step` trailers. Repository hooks are skipped: gates are the checks.
+7. **Commits.** Agents are told never to commit. The factory commits all changes each time a gate passes. The message comes from the agents: every agent except judges is asked to write one describing all uncommitted changes, following the conventions of the repository, to `runs/<run-id>/<NNNN>-<step>/commit-message.txt`. The last one written since the previous gate is used; without one, the subject is `factory: checkpoint`. The factory adds `Factory-Run` and `Factory-Step` trailers. Repository hooks are skipped: gates are the checks.
 8. **Sessions.** Each agent keeps one harness session for the whole run: a coder sent back by a gate or a judge resumes its own context. Judges have their own sessions. A new run starts new sessions.
-9. **End.** The branch stays in the worktree. Factory never pushes or merges.
+9. **End.** The branch stays in the worktree. The factory never pushes or merges.
 
 The state of a run is `runs/<run-id>/state.json` (current step, failure counters, pending feedback and commit message, sessions, commits). `factory resume <run-id>` continues an interrupted or failed run from the step where it stopped, in the same worktree and sessions; the step that failed gets a fresh failure budget. A run is executed by one process at a time (lock per run). Changing the flow under a run in progress is refused (`FLOW_CHANGED`); fixing commands or prompts is fine.
 
@@ -135,7 +135,7 @@ Errors are printed as `{ "error": { "code", "message", "details"? } }` with `--j
 | 7 | Environment failure: git, state files, background start. |
 | 70 | Internal error. |
 
-## Driving Factory with an agent
+## Driving the factory with an agent
 
 An orchestrator agent (Claude Code, Pi…) works above the factory: it initializes, configures, launches, monitors and resumes runs through the CLI, for example overnight. Install its skills with the [`skills` CLI](https://github.com/vercel-labs/skills), from a local clone or a GitHub `owner/repo`; `--global` installs them into `~/.agents/skills` and links them into the detected agents:
 
@@ -150,7 +150,7 @@ npx skills add <factory repository> --global
 | `factory-run` | Launch a run on a task or a spec. |
 | `factory-status` | Monitor runs and decide: resume, abandon, report. |
 
-Processes started by Factory receive `FACTORY_RUN_ID`, `FACTORY_PROJECT` and `FACTORY_WORKTREE`. `factory run` and `factory resume` refuse to start when `FACTORY_RUN_ID` is set: an agent of a factory cannot launch a factory.
+Processes started by the factory receive `FACTORY_RUN_ID`, `FACTORY_PROJECT` and `FACTORY_WORKTREE`. `factory run` and `factory resume` refuse to start when `FACTORY_RUN_ID` is set: an agent of a factory cannot launch a factory.
 
 Claude Code agents run with `--permission-mode bypassPermissions` so that they can work unattended inside their worktree; pass another mode through `args` if you need one.
 

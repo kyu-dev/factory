@@ -234,7 +234,7 @@ flow:
 `;
     expect(parseFactory(withoutGate).warnings.map((warning) => warning.message)).toEqual([
       "is never used in the flow",
-      "has no gate: Factory commits only when a gate passes, so nothing will be committed",
+      "has no gate: the factory commits only when a gate passes, so nothing will be committed",
     ]);
 
     const agentAfterGate = `project: /repo

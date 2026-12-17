@@ -1,9 +1,9 @@
 ---
 name: factory-status
-description: Monitor Factory runs and decide what to do with each one — wait, resume, stop, abandon — then report. Use when the user asks how the factory or a run is going, for a morning report of overnight runs, or to relaunch interrupted runs.
+description: Monitor factory runs and decide what to do with each one — wait, resume, stop, abandon — then report. Use when the user asks how the factory or a run is going, for a morning report of overnight runs, or to relaunch interrupted runs.
 ---
 
-# Monitor Factory runs
+# Monitor factory runs
 
 ## Read the state
 
@@ -44,7 +44,7 @@ Do not resume the same failed run indefinitely: after two resumes that fail the 
 
 ## Report
 
-For each run: id, task, status, branch and worktree, number of commits (`checkpoints`), and for failed or abandoned runs the cause in one sentence plus the decision taken. Factory never pushes or merges: the branch stays in the worktree for the user to review.
+For each run: id, task, status, branch and worktree, number of commits (`checkpoints`), and for failed or abandoned runs the cause in one sentence plus the decision taken. The factory never pushes or merges: the branch stays in the worktree for the user to review.
 
 ## Unattended (for example overnight)
 

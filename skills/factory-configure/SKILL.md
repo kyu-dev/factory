@@ -1,9 +1,9 @@
 ---
 name: factory-configure
-description: Analyze a repository and write its Factory factory.yaml (agents, flow, gates, setup), then validate it. Use after factory init, when the user wants to change how the factory works, or when factory validate reports errors.
+description: Analyze a repository and write its factory.yaml (agents, flow, gates, setup), then validate it. Use after `factory init`, when the user wants to change how the factory works, or when `factory validate` reports errors.
 ---
 
-# Configure a Factory factory
+# Configure a factory
 
 The factory of a project is `~/.factory/projects/<id>/factory.yaml`. `factory validate --json` prints its path in `factory`.
 
@@ -54,11 +54,11 @@ Semantics to respect:
 
 - Steps run in order. `on_fail: retry` re-runs the step; `on_fail: <agent>` jumps back to the nearest earlier step of that agent with the failure as feedback, then the flow continues from there. Without `on_fail`, a failure stops the run.
 - A gate fails when any of its commands exits non-zero; all its commands run so the feedback is complete.
-- An agent with `verdict: true` writes `{ "pass": bool, "findings": [{ "file", "issue", "line"? }] }` to a file whose path Factory gives it; `pass: false` is a failure whose findings become the feedback. Factory adds these instructions to the prompt itself.
+- An agent with `verdict: true` writes `{ "pass": bool, "findings": [{ "file", "issue", "line"? }] }` to a file whose path the factory gives it; `pass: false` is a failure whose findings become the feedback. The factory adds these instructions to the prompt itself.
 - An agent without verdict only fails when its harness errors; such errors are only retried (`on_fail: retry`), never sent to another agent.
-- Factory commits after each gate that passes. Changes made after the last gate are never committed, so end the flow with a gate or a judge.
+- The factory commits after each gate that passes. Changes made after the last gate are never committed, so end the flow with a gate or a judge.
 - `{{task}}` is the only placeholder. When a prompt does not use it, the task is appended to the prompt.
-- Agents never commit: Factory tells them so and commits itself.
+- Agents never commit: the factory tells them so and commits itself.
 - YAML reads `true`, `false` and numbers as non-strings: quote commands like `"true"`.
 
 ## 3. Validate until clean

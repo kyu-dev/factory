@@ -75,7 +75,7 @@ export async function resolveProject(home: string, selection: { projectId: strin
     unreadable.length === 0
       ? ""
       : ` Some factories could not be read: ${unreadable.map((entry) => `${entry.paths.factory} (${entry.problem})`).join(", ")}.`;
-  throw new FactoryError("PROJECT_NOT_FOUND", `No Factory project for ${repository}: run \`factory init\` first.${hint}`);
+  throw new FactoryError("PROJECT_NOT_FOUND", `No project for ${repository}: run \`factory init\` first.${hint}`);
 }
 
 async function canonical(path: string): Promise<string | null> {

@@ -16,7 +16,7 @@ const common = {
 };
 
 describe("buildAgentPrompt", () => {
-  it("substitutes {{task}} and adds the Factory rules", () => {
+  it("substitutes {{task}} and adds the factory rules", () => {
     const prompt = buildAgentPrompt({ ...common, agent: agent("Implement: {{ task }}") });
 
     expect(prompt).toBe(
@@ -25,9 +25,9 @@ describe("buildAgentPrompt", () => {
         "",
         "## Factory rules",
         "",
-        '- You are the "coder" agent of a Factory software factory, working in an isolated git worktree: /w.',
+        '- You are the "coder" agent of a software factory, working in an isolated git worktree: /w.',
         "- All changes made during this run are visible with `git diff abc123`.",
-        "- Never commit, push, create branches or tags, stash, or rewrite git history: Factory commits the work itself.",
+        "- Never commit, push, create branches or tags, stash, or rewrite git history: the factory commits the work itself.",
         "- Before you finish, write a commit message describing all uncommitted changes of the worktree to the file /runs/1/commit-message.txt: a subject line, then an optional body after a blank line. Follow the conventions of the repository (`git log`) unless your instructions say otherwise.",
         "",
       ].join("\n"),
@@ -58,7 +58,7 @@ describe("buildAgentPrompt", () => {
       commitMessagePath: null,
     });
 
-    expect(prompt).toContain("Factory reads your verdict only from the file /runs/1/verdict.json");
+    expect(prompt).toContain("The factory reads your verdict only from the file /runs/1/verdict.json");
     expect(prompt).toContain('"findings" must list every problem');
     expect(prompt).not.toContain("commit message");
   });
@@ -68,7 +68,7 @@ describe("buildVerdictRepairPrompt", () => {
   it("explains the problem and the expected format", () => {
     const prompt = buildVerdictRepairPrompt("/runs/1/verdict.json", "the file does not exist");
 
-    expect(prompt).toContain("Factory could not read your verdict from /runs/1/verdict.json: the file does not exist.");
+    expect(prompt).toContain("The factory could not read your verdict from /runs/1/verdict.json: the file does not exist.");
     expect(prompt).toContain('{ "pass": false, "findings"');
   });
 });

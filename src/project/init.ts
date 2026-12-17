@@ -101,6 +101,6 @@ export function renderInitialFactory(input: {
     },
     flow,
   });
-  document.commentBefore = " Factory factory. Check it with `factory validate` after editing.";
+  document.commentBefore = " Check it with `factory validate` after editing.";
   return document.toString({ lineWidth: 0 });
 }

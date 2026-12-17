@@ -256,7 +256,7 @@ flow:
     const state = await fixture.execute(harness);
 
     expect(state.status).toBe("succeeded");
-    expect(harness.calls[1]?.prompt).toContain("Factory could not read your verdict from");
+    expect(harness.calls[1]?.prompt).toContain("The factory could not read your verdict from");
     expect(harness.calls[1]?.prompt).toContain("the file does not exist");
     expect(harness.calls[1]?.resume).toBe(true);
   });
@@ -419,7 +419,7 @@ flow:
     await expect(concurrentAttempt).resolves.toMatchObject({ code: "RUN_LOCKED" });
   });
 
-  it("fails clearly when the worktree was removed outside Factory", async () => {
+  it("fails clearly when the worktree was removed outside the factory", async () => {
     const fixture = await createFixture((repository) => `project: ${repository}\nflow:\n  - gate: ["false"]\n`);
     const failed = await fixture.execute(new ScriptedHarness([]));
     await rm(failed.workspace!.path, { recursive: true, force: true });

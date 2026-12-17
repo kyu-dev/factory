@@ -66,7 +66,7 @@ describe("renderInitialFactory", () => {
 
     expect(parsed.errors).toEqual([]);
     expect(parsed.warnings.map((warning) => warning.message)).toEqual([
-      "has no gate: Factory commits only when a gate passes, so nothing will be committed",
+      "has no gate: the factory commits only when a gate passes, so nothing will be committed",
     ]);
   });
 });

@@ -1,11 +1,11 @@
 ---
 name: factory-init
-description: Initialize Factory for a git repository so that software factory runs can be launched on it. Use when the user wants to set up Factory or a software factory on a repository, or when a factory command fails with PROJECT_NOT_FOUND.
+description: Initialize the factory for a git repository so that runs can be launched on it. Use when the user wants to set up a software factory on a repository, or when a factory command fails with PROJECT_NOT_FOUND.
 ---
 
-# Initialize a Factory project
+# Initialize a factory project
 
-Factory keeps everything under `~/.factory/projects/<id>/` (or `$FACTORY_HOME`), never in the repository:
+The factory keeps everything under `~/.factory/projects/<id>/` (or `$FACTORY_HOME`), never in the repository:
 
 ```
 ~/.factory/projects/<id>/

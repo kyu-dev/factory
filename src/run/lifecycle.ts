@@ -11,7 +11,7 @@ export function assertNotInsideRun(env: NodeJS.ProcessEnv): void {
   if (runId !== undefined && runId !== "") {
     throw new FactoryError(
       "RECURSIVE_RUN",
-      `Refusing to start a factory from inside Factory run ${runId}: agents of a factory cannot launch factories`,
+      `Refusing to start a run from inside run ${runId}: agents of a factory cannot launch factories`,
     );
   }
 }

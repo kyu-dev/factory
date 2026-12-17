@@ -82,7 +82,7 @@ function buildProgram(run: CommandRunner, streams: Streams): Command {
 
   program
     .command("init")
-    .description("create the Factory project of the current repository in ~/.factory/projects")
+    .description("create the project of the current repository in ~/.factory/projects")
     .option("--id <id>", "project id (defaults to the repository name)")
     .addOption(harnessOption())
     .action((options: InitCommandOptions) => run((context) => initCommand(context, options)));
