@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, TextView } from "gpui-base";
-import { checking, closeOverlay, exec, nextCommand, notify, openOverlay, props, readTextFile, setBadge, settings, theme, watchFolder, window } from "herdr";
+import { checking, exec, nextCommand, notify, openOverlay, props, readTextFile, setBadge, settings, theme, watchFolder, window } from "herdr";
 import {
   actionArgs,
   endedRuns,
@@ -18,6 +18,7 @@ import {
 
 const MOD = "factory";
 const SELECT = "select-";
+const ABANDON = "abandon-";
 const RELIST_MS = 10000;
 const ACTION_TIMEOUT_MS = 60000;
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
@@ -38,11 +39,6 @@ async function factory(args, timeout) {
   } catch (error) {
     return { error: `factory cannot be run: ${error?.message ?? error}` };
   }
-}
-
-async function perform(action, runId) {
-  const result = await factory(actionArgs(action, runId), ACTION_TIMEOUT_MS);
-  if ("error" in result) notify({ title: `${ACTION_LABELS[action]} failed`, body: result.error, level: "error" });
 }
 
 const oneLine = (text) => String(text).replace(/\s+/g, " ").trim();
@@ -70,11 +66,6 @@ export default class Factory extends View {
       this.loadExecution(p.execution, cx);
       return;
     }
-    if (p.abandon) {
-      this.handle = cx.focus_handle();
-      this.handle.focus();
-      return;
-    }
     this.runs = [];
     this.details = null;
     this.picked = null;
@@ -91,6 +82,7 @@ export default class Factory extends View {
       for (;;) {
         const command = await nextCommand();
         if (command.startsWith(SELECT)) this.select(command.slice(SELECT.length), cx);
+        else if (command.startsWith(ABANDON)) this.perform("abandon", command.slice(ABANDON.length), cx);
       }
     });
     this.reload(cx);
@@ -190,28 +182,29 @@ export default class Factory extends View {
   }
 
   act(action, run, cx) {
-    if (action === "abandon") {
-      openOverlay({ mod: MOD, kind: "dialog", width: 420, height: 190, props: { abandon: { id: run.id, task: oneLine(run.task) } } });
+    if (action !== "abandon") {
+      this.perform(action, run.id, cx);
       return;
     }
-    this.busy = run.id;
+    openOverlay({
+      mod: "confirm",
+      kind: "dialog",
+      width: 420,
+      height: 190,
+      props: { title: "Abandon this run?", detail: oneLine(run.task), command: { name: `${MOD}.${ABANDON}${run.id}` } },
+    });
+  }
+
+  perform(action, runId, cx) {
+    this.busy = runId;
+    cx.notify();
     cx.spawn(async (cx) => {
-      await perform(action, run.id);
+      const result = await factory(actionArgs(action, runId), ACTION_TIMEOUT_MS);
+      if ("error" in result) notify({ title: `${ACTION_LABELS[action]} failed`, body: result.error, level: "error" });
       this.busy = null;
       this.reload(cx);
       cx.notify();
     });
-  }
-
-  abandon(abandon, cx) {
-    if (this.busy) return;
-    this.busy = true;
-    const overlay = props().overlay;
-    cx.spawn(async () => {
-      await perform("abandon", abandon.id);
-      closeOverlay(overlay);
-    });
-    cx.notify();
   }
 
   openExecution(run, node) {
@@ -238,7 +231,6 @@ export default class Factory extends View {
     const t = theme();
     const p = props() ?? {};
     if (p.execution) return this.executionView(t, p.execution);
-    if (p.abandon) return this.abandonView(t, p.abandon);
     const now = Date.now();
     const runs = orderRuns(this.runs);
     const selected = this.selected();
@@ -484,50 +476,6 @@ export default class Factory extends View {
             )
             .child(div().child(finding.issue)),
         ),
-      );
-  }
-
-  abandonView(t, abandon) {
-    const button = (id, label, bg, fg, onClick) =>
-      h_flex()
-        .id(id)
-        .h(32)
-        .px(14)
-        .items_center()
-        .rounded(8)
-        .border_1()
-        .border_color(id === "cancel" ? t.input : bg)
-        .bg(bg)
-        .text_color(fg)
-        .cursor_pointer()
-        .hover((s) => s.opacity(0.88))
-        .on_click(onClick)
-        .child(label);
-    return v_flex()
-      .id("abandon")
-      .track_focus(this.handle)
-      .on_key_down((e, cx) => {
-        if (e.key === "enter") this.abandon(abandon, cx);
-        else if (e.key === "escape") closeOverlay(props().overlay);
-        else return;
-        cx.stop_propagation();
-      })
-      .size_full()
-      .min_h(0)
-      .p(18)
-      .gap(10)
-      .bg(t.popover)
-      .text_size(13)
-      .child(div().text_size(15).font_semibold().text_color(t.foreground).child("Abandon this run?"))
-      .child(div().truncate().text_color(t.muted).child(abandon.task))
-      .child(div().flex_1().text_color(t.muted).child("It will never be resumed."))
-      .child(
-        h_flex()
-          .justify_end()
-          .gap(8)
-          .text_size(12)
-          .child(button("cancel", "Cancel", t.raised, t.foreground, () => closeOverlay(props().overlay)))
-          .child(button("confirm", this.busy ? "Abandoning…" : "Abandon", t.solid, t.solid_foreground, (_e, cx) => this.abandon(abandon, cx))),
       );
   }
 }
