@@ -14,3 +14,5 @@ export type RunEvent =
   | { type: "run_finished"; status: RunStatus; error: string | null };
 
 export type RunEventListener = (event: RunEvent) => void;
+
+export type RecordedRunEvent = RunEvent & { at: string };

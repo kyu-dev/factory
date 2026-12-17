@@ -4,6 +4,7 @@ import type { Factory } from "../../factory/factory.ts";
 import { loadFactory } from "../../factory/load.ts";
 import { runPaths } from "../../project/paths.ts";
 import { listProjects, resolveProject } from "../../project/projects.ts";
+import { detailRun } from "../../run/details.ts";
 import { assertFlowCompatible, assertResumable } from "../../run/executor.ts";
 import { abandonRun, assertNotInsideRun } from "../../run/lifecycle.ts";
 import { readLiveLockOwner } from "../../run/lock.ts";
@@ -83,7 +84,7 @@ export async function statusCommand(
   options: StatusCommandOptions,
 ): Promise<ExitCodeValue> {
   const location = runId === undefined ? await latestRun(context, options.project) : await findRun(context.home, runId);
-  await reportRun(context, location, await readRunState(location.run));
+  context.output.result(await detailRun(location, await readRunState(location.run)), renderRunSummary);
   return ExitCode.success;
 }
 

@@ -121,6 +121,12 @@ Every command accepts `--json` (one JSON document on stdout; progress goes to st
 | `factory stop <run-id> [--timeout <seconds>]` | Interrupt a running run (resumable). |
 | `factory abandon <run-id>` | Mark a run as never to be resumed. |
 
+The JSON output is the only contract for clients: do not parse `state.json`, `events.jsonl` or `factory.yaml`. `factory status --json` also gives three fields that `factory runs --json` does not:
+
+- `flow`: the steps of the run, in order, from the run's own copy of `factory.yaml` (`null` when that copy is missing or invalid). Each step is `{ "id", "kind": "agent" | "gate", "agent", "verdict", "commands", "onFail" }`: `agent` and `verdict` are `null` for gates, `commands` is `null` for agents. `onFail` is `null` without `on_fail`, else `{ "action": "retry" | "goto", "target", "max" }`, where `target` is the step itself for `retry` and the step it goes back to for `goto`.
+- `setup`: `null` before the setup started, else `{ "startedAt", "finishedAt", "ok" }` (`finishedAt` and `ok` are `null` while it runs).
+- `executions`: every step execution, oldest first: `{ "sequence", "stepId", "kind", "startedAt", "finishedAt", "outcome", "summary", "directory", "failure", "commit" }`. `outcome` is `passed`, `rejected` or `errored`; it is `null`, with `finishedAt` and `summary`, while the step runs or when the run stopped during it. `failure` is what `on_fail` did after this execution, `{ "action", "target", "failures", "max" }`, else `null`. `commit` is the commit made after this execution (gates only), else `null`. `directory` is `runs/<run-id>/<NNNN>-<step>`, with the log files of the execution.
+
 Errors are printed as `{ "error": { "code", "message", "details"? } }` with `--json`. Exit codes are stable:
 
 | Code | Meaning |

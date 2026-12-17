@@ -1,9 +1,9 @@
 import { mkdir } from "node:fs/promises";
 import { FactoryError, isNodeError } from "../errors.ts";
 import type { Factory } from "../factory/factory.ts";
-import { appendJsonLine, listDirectoryNames, pathExists, readJsonFile, writeJsonAtomic } from "../infra/fs.ts";
+import { appendJsonLine, listDirectoryNames, pathExists, readJsonFile, readTextIfExists, writeJsonAtomic } from "../infra/fs.ts";
 import { projectPaths, projectsDirectory, runPaths, type ProjectPaths, type RunPaths } from "../project/paths.ts";
-import type { RunEvent } from "./events.ts";
+import type { RecordedRunEvent, RunEvent } from "./events.ts";
 import { generateRunId } from "./identifiers.ts";
 import { runStateSchema, type RunState } from "./state.ts";
 
@@ -65,6 +65,17 @@ export function readRunState(run: RunPaths): Promise<RunState> {
 
 export async function appendRunEvent(run: RunPaths, event: RunEvent, at: Date): Promise<void> {
   await appendJsonLine(run.events, { at: at.toISOString(), ...event });
+}
+
+export async function readRunEvents(run: RunPaths): Promise<RecordedRunEvent[]> {
+  const content = await readTextIfExists(run.events);
+  return (content ?? "").split("\n").flatMap((line) => {
+    try {
+      return [JSON.parse(line) as RecordedRunEvent];
+    } catch {
+      return [];
+    }
+  });
 }
 
 export async function findRun(home: string, runId: string): Promise<RunLocation> {

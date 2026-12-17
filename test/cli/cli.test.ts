@@ -100,18 +100,25 @@ describe("factory CLI", () => {
 
     expect(run.status).toBe(0);
     expect(run.stderr).toContain("gate (gate) started");
-    const summary = run.json as { id: string; status: string; checkpoints: unknown[]; worktree: string };
+    const summary = run.json as { id: string; status: string; checkpoints: { commit: string }[]; worktree: string };
     expect(summary).toMatchObject({ status: "succeeded", step: null, task: "Write the result" });
     expect(summary.checkpoints).toHaveLength(1);
     expect(await readFile(join(summary.worktree, "result.txt"), "utf8")).toBe("ok\n");
 
     const status = cli(repository, home, ["status", "--json"]);
-    expect(status.json).toMatchObject({ id: summary.id, status: "succeeded" });
+    expect(status.json).toMatchObject({
+      id: summary.id,
+      status: "succeeded",
+      flow: [{ id: "gate", kind: "gate", commands: ["test -f .env", "echo ok > result.txt"], onFail: null }],
+      setup: null,
+      executions: [{ sequence: 1, stepId: "gate", outcome: "passed", commit: summary.checkpoints[0]?.commit }],
+    });
     const byId = cli(temporaryDirectory(), home, ["status", summary.id, "--json"]);
     expect(byId.json).toMatchObject({ id: summary.id });
 
     const runs = cli(repository, home, ["runs", "--json"]);
     expect((runs.json as { runs: { id: string }[] }).runs.map((item) => item.id)).toEqual([summary.id]);
+    expect((runs.json as { runs: object[] }).runs[0]).not.toHaveProperty("executions");
 
     const resume = cli(repository, home, ["resume", summary.id, "--json"]);
     expect(resume.status).toBe(5);
