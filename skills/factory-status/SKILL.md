@@ -1,0 +1,51 @@
+---
+name: factory-status
+description: Monitor Factory runs and decide what to do with each one — wait, resume, stop, abandon — then report. Use when the user asks how the factory or a run is going, for a morning report of overnight runs, or to relaunch interrupted runs.
+---
+
+# Monitor Factory runs
+
+## Read the state
+
+```bash
+factory runs --json            # runs of the current repository's project, newest first
+factory runs --all --json      # runs of every project
+factory status <run-id> --json # one run in detail; without id: the latest run of the project
+```
+
+`status` is one of:
+
+| Status | Meaning | Usual decision |
+|---|---|---|
+| `queued` | Created, never started. | `factory resume <id> --detach --json` |
+| `running` | A live process executes it (`pid`). | Wait. `factory stop <id>` only if asked or clearly stuck. |
+| `succeeded` | The flow completed. | Report the branch, worktree and commits. |
+| `failed` | A step failed beyond its `on_fail` policy, the setup failed, or an environment error occurred. | Diagnose, then resume or abandon. |
+| `interrupted` | Stopped by a signal, a crash or a reboot. | Resume. |
+| `abandoned` | Given up; never resumed. | Nothing. |
+
+## Diagnose a failed run
+
+Read `error.message` and `error.stepId` (null when the setup failed), then the logs in `paths.run`:
+
+- `setup.log`: output of the setup commands.
+- `<NNNN>-<step>/`: one directory per step execution, in order. Gates write `gate.log`. Agents write `agent.prompt.md`, `agent.output.md`, `agent.events.jsonl` (harness stream), `agent.stderr.log`, and judges `verdict.json`.
+- `events.jsonl`: the history of the run (steps, outcomes, feedback routing, commits).
+- `process.log`: output of a background run.
+
+Then decide:
+
+- Transient cause (credits exhausted, rate limit, network, machine asleep): `factory resume <id> --detach --json`. Resuming re-runs the failed step with a fresh failure budget, in the same worktree and agent sessions.
+- Fixable configuration (wrong setup or gate command, bad prompt): fix `factory.yaml` with the `factory-configure` skill, validate, then resume. Do not reorder or remove steps of a run in progress: resume refuses with `FLOW_CHANGED`.
+- Fixable environment (missing tool, service down): fix it, then resume.
+- The task itself is wrong or the agents keep failing on it: `factory abandon <id> --json`, then report and, if appropriate, launch a new run with a better task or spec.
+
+Do not resume the same failed run indefinitely: after two resumes that fail the same way, abandon it and report why.
+
+## Report
+
+For each run: id, task, status, branch and worktree, number of commits (`checkpoints`), and for failed or abandoned runs the cause in one sentence plus the decision taken. Factory never pushes or merges: the branch stays in the worktree for the user to review.
+
+## Unattended (for example overnight)
+
+For each project: list runs, resume `interrupted` and `queued` runs, diagnose `failed` runs as above, optionally launch new runs for specs waiting in `~/.factory/projects/<id>/memory/`, then write the report for the user.
