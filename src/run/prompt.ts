@@ -1,0 +1,52 @@
+import type { AgentDefinition } from "../factory/factory.ts";
+import { renderTemplate, usesVariable } from "../factory/template.ts";
+import type { Feedback } from "./state.ts";
+import { VERDICT_EXAMPLE } from "./verdict.ts";
+
+export interface AgentPromptInput {
+  agent: AgentDefinition;
+  task: string;
+  feedback: Feedback | null;
+  worktree: string;
+  baseCommit: string;
+  verdictPath: string | null;
+}
+
+const VERDICT_RULES =
+  '"pass" is a boolean, true only if the work fully meets the task. When it is false, "findings" must list every problem, each with "file" (relative to the repository root), "issue" and an optional "line".';
+
+export function buildAgentPrompt(input: AgentPromptInput): string {
+  const sections = [renderTemplate(input.agent.prompt, { task: input.task }).trim()];
+  if (!usesVariable(input.agent.prompt, "task")) {
+    sections.push(`## Task\n\n${input.task.trim()}`);
+  }
+  if (input.feedback !== null) {
+    sections.push(`## Feedback to address\n\n${input.feedback.body.trim()}`);
+  }
+  sections.push(factoryRules(input));
+  return `${sections.join("\n\n")}\n`;
+}
+
+export function buildVerdictRepairPrompt(verdictPath: string, problem: string): string {
+  return [
+    `Factory could not read your verdict from ${verdictPath}: ${problem}.`,
+    `Write that file again as JSON, for example: ${VERDICT_EXAMPLE}`,
+    VERDICT_RULES,
+    "Do not change anything else.",
+  ].join("\n\n");
+}
+
+function factoryRules(input: AgentPromptInput): string {
+  const rules = [
+    `You are the "${input.agent.name}" agent of a Factory software factory, working in an isolated git worktree: ${input.worktree}.`,
+    `All changes made during this run are visible with \`git diff ${input.baseCommit}\`.`,
+    "Never commit, push, create branches or tags, stash, or rewrite git history: Factory commits the work itself.",
+  ];
+  if (input.verdictPath !== null) {
+    rules.push(
+      `Factory reads your verdict only from the file ${input.verdictPath}, not from your messages. Write it there as JSON before you finish, for example: ${VERDICT_EXAMPLE}`,
+      VERDICT_RULES,
+    );
+  }
+  return `## Factory rules\n\n${rules.map((rule) => `- ${rule}`).join("\n")}`;
+}

@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import type { AgentDefinition } from "../../src/factory/factory.ts";
+import { buildAgentPrompt, buildVerdictRepairPrompt } from "../../src/run/prompt.ts";
+
+function agent(prompt: string, verdict = false): AgentDefinition {
+  return { name: "coder", harness: "claude-code", prompt, verdict, model: null, args: [] };
+}
+
+const common = { task: "Add a --verbose flag", worktree: "/w", baseCommit: "abc123", verdictPath: null, feedback: null };
+
+describe("buildAgentPrompt", () => {
+  it("substitutes {{task}} and adds the Factory rules", () => {
+    const prompt = buildAgentPrompt({ ...common, agent: agent("Implement: {{ task }}") });
+
+    expect(prompt).toBe(
+      [
+        "Implement: Add a --verbose flag",
+        "",
+        "## Factory rules",
+        "",
+        '- You are the "coder" agent of a Factory software factory, working in an isolated git worktree: /w.',
+        "- All changes made during this run are visible with `git diff abc123`.",
+        "- Never commit, push, create branches or tags, stash, or rewrite git history: Factory commits the work itself.",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("appends the task when the prompt does not reference it", () => {
+    const prompt = buildAgentPrompt({ ...common, agent: agent("Implement the requested feature") });
+
+    expect(prompt).toContain("Implement the requested feature\n\n## Task\n\nAdd a --verbose flag\n\n## Factory rules");
+  });
+
+  it("includes the feedback to address", () => {
+    const prompt = buildAgentPrompt({
+      ...common,
+      agent: agent("{{task}}"),
+      feedback: { source: "gate", kind: "gate", body: "npm test failed" },
+    });
+
+    expect(prompt).toContain("## Feedback to address\n\nnpm test failed\n\n## Factory rules");
+  });
+
+  it("tells judges where to write their verdict", () => {
+    const prompt = buildAgentPrompt({ ...common, agent: agent("Review {{task}}", true), verdictPath: "/runs/1/verdict.json" });
+
+    expect(prompt).toContain("Factory reads your verdict only from the file /runs/1/verdict.json");
+    expect(prompt).toContain('"findings" must list every problem');
+  });
+});
+
+describe("buildVerdictRepairPrompt", () => {
+  it("explains the problem and the expected format", () => {
+    const prompt = buildVerdictRepairPrompt("/runs/1/verdict.json", "the file does not exist");
+
+    expect(prompt).toContain("Factory could not read your verdict from /runs/1/verdict.json: the file does not exist.");
+    expect(prompt).toContain('{ "pass": false, "findings"');
+  });
+});
