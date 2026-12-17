@@ -1,0 +1,165 @@
+# Factory
+
+A lightweight orchestration layer on top of coding harnesses (Claude Code, Pi). It runs a **software factory** end to end: you define agents and the path their work follows in a YAML file, then launch runs on tasks.
+
+```bash
+cd my-repository
+factory init                       # creates ~/.factory/projects/my-repository/factory.yaml
+factory validate                   # precise errors, with line numbers
+factory run "Add a --verbose flag to the CLI"
+```
+
+## Install
+
+Requirements: macOS or Linux, Node.js 22.18+, git, and the harnesses your agents use (`claude`, `pi`) in `PATH`.
+
+```bash
+pnpm install
+pnpm build
+pnpm link --global    # or: npm install --global .
+```
+
+## Where it lives
+
+Nothing is written to your repositories. Everything lives in `~/.factory` (override with `FACTORY_HOME`):
+
+```
+~/.factory/projects/<id>/
+  factory.yaml   the factory definition
+  worktrees/     one isolated git worktree per run
+  runs/          state, events and logs of every run
+  memory/        specs, context, useful files
+```
+
+The project id defaults to the repository name. `project:` in `factory.yaml` is the link between a repository and its project: commands run inside a repository find the project whose `project:` is that repository root.
+
+## factory.yaml
+
+```yaml
+project: /Users/me/code/my-repository
+
+setup:                       # run once in each new worktree, before the flow
+  - npm ci
+
+agents:
+  coder:
+    harness: claude-code     # claude-code | pi
+    prompt: |
+      Implement this task: {{task}}
+    model: opus              # optional
+    args: ["--effort", "high"]  # optional extra arguments for the harness CLI
+
+  reviewer:
+    harness: claude-code
+    prompt: "Review the changes made for this task: {{task}}"
+    verdict: true            # a judge: its verdict decides whether the step passes
+
+flow:
+  - agent: coder
+    on_fail: retry
+    max: 3
+
+  - gate:
+      - npm test
+      - npm run lint
+    on_fail: coder
+
+  - agent: reviewer
+    on_fail: coder
+    max: 2
+```
+
+| Field | Meaning |
+|---|---|
+| `project` | Absolute path of the repository root. |
+| `setup` | Shell commands run once when the worktree is created. A failure stops the run; fix the cause and `factory resume`. `factory init` fills it from the lockfiles it finds (`package-lock.json` → `npm ci`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `uv.lock` → `uv sync`, `poetry.lock`, `go.mod` → `go mod download`, `Cargo.lock` → `cargo fetch`, `Gemfile.lock`, `composer.lock`). |
+| `agents.<name>.harness` | `claude-code` or `pi`. |
+| `agents.<name>.prompt` | Instructions. `{{task}}` is replaced by the task; when absent, the task is appended. |
+| `agents.<name>.verdict` | `true` for judges (see below). Default `false`. |
+| `agents.<name>.model` / `args` | Passed to the harness CLI. |
+| `flow[].agent` | Runs an agent. |
+| `flow[].gate` | Runs shell commands (`/bin/sh -c`) in the worktree. All of them run; the gate fails if any exits non-zero. |
+| `flow[].on_fail` | `retry` re-runs the step. `<agent>` jumps back to the nearest earlier step of that agent, with the failure as feedback, and the flow continues from there. Absent: a failure stops the run. |
+| `flow[].max` | How many times `on_fail` may fire for this step over the run (default 3). The next failure stops the run. |
+
+`factory validate` rejects unknown keys (with suggestions), unknown agents, `on_fail` targets that do not run earlier, `max` without `on_fail`, unknown placeholders, and checks that the repository and the harness binaries exist. It warns about unused agents, flows without gate (nothing is ever committed) and agents whose changes come after the last gate.
+
+## How a run works
+
+1. **Worktree.** `factory run "<task>"` creates the run `<run-id>` and a git worktree on branch `factory/<run-id>` from the current `HEAD` of the repository (uncommitted changes are not included). Every `.env*` file ignored by git is copied into it, at every depth, so monorepos keep their environment files.
+2. **Setup.** The `setup` commands run in the worktree.
+3. **Flow.** Steps run in order. A step passes, fails (red gate, rejecting judge) or errors (the harness failed).
+4. **Feedback.** When `on_fail` sends work back to an agent, the failure is injected into that agent's prompt: the tail of each failed gate command (with the path of the full log), or the findings of the judge. A retried agent receives its own error.
+5. **Judges.** An agent with `verdict: true` must write `runs/<run-id>/<NNNN>-<step>/verdict.json`:
+
+   ```json
+   { "pass": false, "findings": [{ "file": "src/x.ts", "line": 12, "issue": "..." }] }
+   ```
+
+   Factory gives the path in the prompt (and in `FACTORY_VERDICT_PATH`). A missing or invalid file gets one repair request with the validation error; if it is still invalid, the step errors. `pass: false` requires at least one finding.
+6. **Errors.** Harness errors (crash, API error, exhausted credits) are retried when `on_fail: retry`; they are never sent to another agent, so a judge that crashes stops the run instead of bouncing work back to the coder.
+7. **Commits.** Agents are told never to commit. Factory commits all changes each time a gate passes (`factory: <task>`, with `Factory-Run` and `Factory-Step` trailers). Repository hooks are skipped: gates are the checks.
+8. **Sessions.** Each agent keeps one harness session for the whole run: a coder sent back by a gate or a judge resumes its own context. Judges have their own sessions. A new run starts new sessions.
+9. **End.** The branch stays in the worktree. Factory never pushes or merges.
+
+The state of a run is `runs/<run-id>/state.json` (current step, failure counters, pending feedback, sessions, commits). `factory resume <run-id>` continues an interrupted or failed run from the step where it stopped, in the same worktree and sessions; the step that failed gets a fresh failure budget. A run is executed by one process at a time (lock per run). Changing the flow under a run in progress is refused (`FLOW_CHANGED`); fixing commands or prompts is fine.
+
+Every run directory holds `events.jsonl` (history), `setup.log`, `process.log` (background runs) and one directory per step execution: `gate.log` for gates; `agent.prompt.md`, `agent.output.md`, `agent.events.jsonl`, `agent.stderr.log` and `verdict.json` for agents.
+
+## CLI
+
+Every command accepts `--json` (one JSON document on stdout; progress goes to stderr) and never prompts.
+
+| Command | Purpose |
+|---|---|
+| `factory init [--id <id>] [--harness claude-code\|pi]` | Create the project of the current repository. |
+| `factory validate [--project <id>]` | Check `factory.yaml`. |
+| `factory run "<task>" [--detach] [--project <id>]` | Start a run. `--detach` returns once the run has started in the background. |
+| `factory resume <run-id> [--detach]` | Resume an interrupted, failed or queued run. |
+| `factory status [<run-id>] [--project <id>]` | Show a run (default: the latest of the project). |
+| `factory runs [--project <id>] [--all] [--limit <n>]` | List runs, newest first. |
+| `factory stop <run-id> [--timeout <seconds>]` | Interrupt a running run (resumable). |
+| `factory abandon <run-id>` | Mark a run as never to be resumed. |
+| `factory skills install [--harness claude-code\|pi]` | Install the orchestrator skills. |
+
+Errors are printed as `{ "error": { "code", "message", "details"? } }` with `--json`. Exit codes are stable:
+
+| Code | Meaning |
+|---|---|
+| 0 | Success. |
+| 1 | The run failed (or was abandoned). |
+| 2 | Usage error. |
+| 3 | Invalid configuration or unavailable harness. |
+| 4 | Repository, project or run not found. |
+| 5 | Conflict: already initialized, run locked or not resumable, flow changed, recursive run. |
+| 6 | The run was interrupted. |
+| 7 | Environment failure: git, state files, background start. |
+| 70 | Internal error. |
+
+## Driving Factory with an agent
+
+An orchestrator agent (Claude Code, Pi…) works above the factory: it initializes, configures, launches, monitors and resumes runs through the CLI, for example overnight. Install its skills:
+
+```bash
+factory skills install                  # ~/.claude/skills (or $CLAUDE_CONFIG_DIR/skills)
+factory skills install --harness pi     # ~/.pi/agent/skills (or $PI_CODING_AGENT_DIR/skills)
+```
+
+| Skill | Purpose |
+|---|---|
+| `factory-init` | Initialize a project. |
+| `factory-configure` | Analyze the repository and write `factory.yaml`. |
+| `factory-run` | Launch a run on a task or a spec. |
+| `factory-status` | Monitor runs and decide: resume, abandon, report. |
+
+Processes started by Factory receive `FACTORY_RUN_ID`, `FACTORY_PROJECT` and `FACTORY_WORKTREE`. `factory run` and `factory resume` refuse to start when `FACTORY_RUN_ID` is set: an agent of a factory cannot launch a factory.
+
+Claude Code agents run with `--permission-mode bypassPermissions` so that they can work unattended inside their worktree; pass another mode through `args` if you need one.
+
+## Development
+
+```bash
+pnpm test        # unit and integration tests (real git repositories, fake harnesses)
+pnpm typecheck
+pnpm factory --help   # run from the sources
+```
