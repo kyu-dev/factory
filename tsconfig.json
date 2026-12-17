@@ -6,6 +6,8 @@
     "moduleResolution": "nodenext",
     "types": ["node"],
     "strict": true,
+    "allowJs": true,
+    "checkJs": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
@@ -20,5 +22,5 @@
     "forceConsistentCasingInFileNames": true,
     "noEmit": true
   },
-  "include": ["src", "test", "vitest.config.ts"]
+  "include": ["src", "test", "herdr/model.js", "vitest.config.ts"]
 }

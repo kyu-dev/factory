@@ -160,10 +160,28 @@ Processes started by the factory receive `FACTORY_RUN_ID`, `FACTORY_PROJECT` and
 
 Claude Code agents run with `--permission-mode bypassPermissions` so that they can work unattended inside their worktree; pass another mode through `args` if you need one.
 
+## Watching runs in Herdr
+
+`herdr/` is a mod for the Herdr desktop app: a panel that shows the runs of every project, draws the flow of the selected run live and acts on runs.
+
+- **Runs**: running runs first, then the newest, at most 20. Each row shows the status, the project, the task, the current step and the elapsed time. A click selects a run; by default, the most recent running run, else the most recent run.
+- **Selected run**: task, status, branch, commits, total time, then the flow as a chain of steps. Each step is pending, running, passed, rejected or errored, with the number of executions when more than one, where `on_fail` goes back (`↩ coder`, `↻ retry`) and the failures used out of `max`. The setup comes first while it runs or when it failed. A click on a step shows the files of its latest execution: output, gate log, verdict, commit message, prompt.
+- **Actions**: Resume (queued, interrupted, failed), Stop (running) and Abandon (after a confirmation). A CLI error shows as a notification.
+- **Notifications**: a run that ends while the panel watches it posts its final status; a click on it selects the run. The Dock badge counts the running runs.
+
+The mod only uses the CLI (`factory runs --all --json`, `factory status <run-id> --json`, `factory resume|stop|abandon`), so `factory` must be in your `PATH`. It refreshes when the `runs` folder of a project changes, and every 10 seconds while the window is visible. Install it by linking the folder under the name `factory`:
+
+```bash
+ln -s <repository>/herdr ~/.config/herdr-app/mods/factory
+```
+
+Herdr docks it on the right the first time it sees it; the command palette entry "Factory runs" opens it too.
+
 ## Development
 
 ```bash
 pnpm test        # unit and integration tests (real git repositories, fake harnesses)
 pnpm typecheck
 pnpm factory --help   # run from the sources
+herdr-app check herdr # check the Herdr mod
 ```
