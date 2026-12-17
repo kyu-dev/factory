@@ -57,6 +57,16 @@ function writeInWorktree(path: string, content: string): Behavior {
   };
 }
 
+function writeChanges(files: Record<string, string>, commitMessage?: string): Behavior {
+  return async (invocation) => {
+    await writeFiles(invocation.cwd, files);
+    if (commitMessage !== undefined) {
+      await writeFile(join(invocation.writableDirectories[0]!, "commit-message.txt"), commitMessage);
+    }
+    return ok();
+  };
+}
+
 function writeVerdict(verdict: unknown): Behavior {
   return async (invocation) => {
     await writeFile(invocation.env["FACTORY_VERDICT_PATH"]!, JSON.stringify(verdict));
@@ -166,6 +176,8 @@ describe("executeRun", () => {
     expect(second?.prompt).toContain("`test -f feature.txt` failed (exit code 1)");
     expect(third?.prompt).toContain('Agent "reviewer" (step "reviewer") rejected the work:\n- feature.txt: v1 is outdated');
     expect(review?.prompt).not.toContain("## Feedback");
+    expect(first?.prompt).toContain("commit-message.txt");
+    expect(review?.prompt).not.toContain("commit message");
     expect([first, second, third].map((call) => call?.resume)).toEqual([false, true, true]);
     expect([review, secondReview].map((call) => call?.resume)).toEqual([false, true]);
     expect(new Set(harness.calls.map((call) => call.sessionId)).size).toBe(2);
@@ -174,8 +186,8 @@ describe("executeRun", () => {
     const worktree = state.workspace!.path;
     expect(git(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(`factory/${state.id}`);
     expect(git(worktree, "log", "--format=%s", `${state.workspace!.baseCommit}..HEAD`).split("\n")).toEqual([
-      "factory: Add the feature",
-      "factory: Add the feature",
+      "factory: checkpoint",
+      "factory: checkpoint",
     ]);
     expect(git(worktree, "show", "HEAD:feature.txt")).toBe("v2");
     expect(git(worktree, "status", "--porcelain")).toBe("");
@@ -186,6 +198,47 @@ describe("executeRun", () => {
       envFiles: [".env", "apps/web/.env.local"],
     });
     expect(git(fixture.repository, "status", "--porcelain")).toBe("");
+  });
+
+  it("commits with the message written by the agents", async () => {
+    const fixture = await createFixture(
+      (repository) => `project: ${repository}
+agents:
+  coder: { harness: claude-code, prompt: code }
+flow:
+  - agent: coder
+  - gate: ["true"]
+  - agent: coder
+  - gate: ["true"]
+  - agent: coder
+  - gate: ["true"]
+`,
+    );
+    const harness = new ScriptedHarness([
+      writeChanges({ "feature.txt": "x" }, "\nfeat: add the feature\n\nWith a body.\n\n"),
+      writeChanges({ "other.txt": "y" }),
+      writeChanges({}, "chore: nothing to commit"),
+    ]);
+
+    const state = await fixture.execute(harness);
+
+    expect(state.status).toBe("succeeded");
+    expect(state.commitMessage).toBeNull();
+    const messages = state.checkpoints.map((checkpoint) => git(state.workspace!.path, "log", "-1", "--format=%B", checkpoint.commit));
+    expect(messages).toEqual([
+      `feat: add the feature\n\nWith a body.\n\nFactory-Run: ${state.id}\nFactory-Step: gate`,
+      `factory: checkpoint\n\nFactory-Run: ${state.id}\nFactory-Step: gate-2`,
+    ]);
+  });
+
+  it("loads a state.json written before commit messages existed", async () => {
+    const fixture = await createFixture((repository) => `project: ${repository}\nflow:\n  - gate: ["true"]\n`);
+    const legacy = JSON.parse(await readFile(fixture.location.run.state, "utf8")) as Record<string, unknown>;
+    delete legacy["commitMessage"];
+    await writeFile(fixture.location.run.state, JSON.stringify(legacy));
+
+    expect((await readRunState(fixture.location.run)).commitMessage).toBeNull();
+    await expect(fixture.execute(new ScriptedHarness([]))).resolves.toMatchObject({ status: "succeeded" });
   });
 
   it("asks a judge once to repair a missing verdict", async () => {

@@ -98,13 +98,13 @@ flow:
 
    Factory gives the path in the prompt (and in `FACTORY_VERDICT_PATH`). A missing or invalid file gets one repair request with the validation error; if it is still invalid, the step errors. `pass: false` requires at least one finding.
 6. **Errors.** Harness errors (crash, API error, exhausted credits) are retried when `on_fail: retry`; they are never sent to another agent, so a judge that crashes stops the run instead of bouncing work back to the coder.
-7. **Commits.** Agents are told never to commit. Factory commits all changes each time a gate passes (`factory: <task>`, with `Factory-Run` and `Factory-Step` trailers). Repository hooks are skipped: gates are the checks.
+7. **Commits.** Agents are told never to commit. Factory commits all changes each time a gate passes. The message comes from the agents: every agent except judges is asked to write one describing all uncommitted changes, following the conventions of the repository, to `runs/<run-id>/<NNNN>-<step>/commit-message.txt`. The last one written since the previous gate is used; without one, the subject is `factory: checkpoint`. Factory adds `Factory-Run` and `Factory-Step` trailers. Repository hooks are skipped: gates are the checks.
 8. **Sessions.** Each agent keeps one harness session for the whole run: a coder sent back by a gate or a judge resumes its own context. Judges have their own sessions. A new run starts new sessions.
 9. **End.** The branch stays in the worktree. Factory never pushes or merges.
 
-The state of a run is `runs/<run-id>/state.json` (current step, failure counters, pending feedback, sessions, commits). `factory resume <run-id>` continues an interrupted or failed run from the step where it stopped, in the same worktree and sessions; the step that failed gets a fresh failure budget. A run is executed by one process at a time (lock per run). Changing the flow under a run in progress is refused (`FLOW_CHANGED`); fixing commands or prompts is fine.
+The state of a run is `runs/<run-id>/state.json` (current step, failure counters, pending feedback and commit message, sessions, commits). `factory resume <run-id>` continues an interrupted or failed run from the step where it stopped, in the same worktree and sessions; the step that failed gets a fresh failure budget. A run is executed by one process at a time (lock per run). Changing the flow under a run in progress is refused (`FLOW_CHANGED`); fixing commands or prompts is fine.
 
-Every run directory holds `events.jsonl` (history), `setup.log`, `process.log` (background runs) and one directory per step execution: `gate.log` for gates; `agent.prompt.md`, `agent.output.md`, `agent.events.jsonl`, `agent.stderr.log` and `verdict.json` for agents.
+Every run directory holds `events.jsonl` (history), `setup.log`, `process.log` (background runs) and one directory per step execution: `gate.log` for gates; `agent.prompt.md`, `agent.output.md`, `agent.events.jsonl`, `agent.stderr.log`, `commit-message.txt` and `verdict.json` for agents.
 
 ## CLI
 

@@ -7,26 +7,9 @@ export function generateRunId(now: Date): string {
   return `${date}-${time}-${randomBytes(2).toString("hex")}`;
 }
 
-const MAX_SUBJECT_LENGTH = 72;
-const SUBJECT_PREFIX = "factory: ";
+const FALLBACK_COMMIT_MESSAGE = "factory: checkpoint";
 
-export function checkpointCommitMessage(input: {
-  task: string;
-  runId: string;
-  stepId: string;
-  commands: readonly string[];
-}): string {
-  const subject = `${SUBJECT_PREFIX}${summarize(input.task, MAX_SUBJECT_LENGTH - SUBJECT_PREFIX.length)}`;
-  const body = `Gate "${input.stepId}" passed: ${input.commands.join(", ")}`;
+export function checkpointCommitMessage(input: { message: string | null; runId: string; stepId: string }): string {
   const trailers = [`Factory-Run: ${input.runId}`, `Factory-Step: ${input.stepId}`].join("\n");
-  return `${subject}\n\n${body}\n\n${trailers}\n`;
-}
-
-function summarize(text: string, maxLength: number): string {
-  const firstLine = text.split("\n").find((line) => line.trim() !== "") ?? "";
-  const collapsed = firstLine.replace(/\s+/g, " ").trim();
-  if (collapsed === "") {
-    return "checkpoint";
-  }
-  return collapsed.length <= maxLength ? collapsed : `${collapsed.slice(0, maxLength - 3).trimEnd()}...`;
+  return `${input.message ?? FALLBACK_COMMIT_MESSAGE}\n\n${trailers}\n`;
 }

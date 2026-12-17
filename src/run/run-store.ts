@@ -35,6 +35,7 @@ export async function createRun(project: ProjectPaths, factory: Factory, task: s
     executions: 0,
     failures: {},
     feedback: null,
+    commitMessage: null,
     sessions: {},
     checkpoints: [],
     error: null,

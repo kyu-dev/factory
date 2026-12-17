@@ -226,6 +226,7 @@ class RunExecutor {
           ...state,
           sessions: { ...state.sessions, [agentName]: { id: session.id, started: true } },
         })),
+      onCommitMessage: (commitMessage) => this.store.update((state) => ({ ...state, commitMessage })),
     });
   }
 
@@ -253,16 +254,17 @@ class RunExecutor {
 
   private async checkpoint(step: GateStep, workspace: Workspace): Promise<void> {
     const message = checkpointCommitMessage({
-      task: this.store.state.task,
+      message: this.store.state.commitMessage,
       runId: this.context.run.id,
       stepId: step.id,
-      commands: step.commands,
     });
     const commit = await commitAll(workspace.path, message);
-    if (commit !== null) {
-      const checkpoint = { commit, stepId: step.id, createdAt: this.context.clock().toISOString() };
-      await this.store.update((state) => ({ ...state, checkpoints: [...state.checkpoints, checkpoint] }));
-    }
+    const checkpoint = commit === null ? null : { commit, stepId: step.id, createdAt: this.context.clock().toISOString() };
+    await this.store.update((state) => ({
+      ...state,
+      commitMessage: null,
+      checkpoints: checkpoint === null ? state.checkpoints : [...state.checkpoints, checkpoint],
+    }));
     await this.emit({ type: "checkpoint", stepId: step.id, commit });
   }
 

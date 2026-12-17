@@ -2,6 +2,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AgentStep } from "../../factory/factory.ts";
 import type { Harness, HarnessResult } from "../../harness/harness.ts";
+import { readTextIfExists } from "../../infra/fs.ts";
 import { verdictFeedback } from "../feedback.ts";
 import { buildAgentPrompt, buildVerdictRepairPrompt } from "../prompt.ts";
 import type { AgentSession, Feedback } from "../state.ts";
@@ -20,12 +21,14 @@ export interface AgentStepInput {
   env: NodeJS.ProcessEnv;
   signal: AbortSignal;
   onSessionStarted: () => void;
+  onCommitMessage: (message: string) => Promise<void>;
 }
 
 export async function executeAgentStep(input: AgentStepInput): Promise<StepOutcome> {
   const { step, directory } = input;
   await mkdir(directory, { recursive: true });
   const verdictPath = step.agent.verdict ? join(directory, "verdict.json") : null;
+  const commitMessagePath = step.agent.verdict ? null : join(directory, "commit-message.txt");
   if (verdictPath !== null) {
     await rm(verdictPath, { force: true });
   }
@@ -63,8 +66,15 @@ export async function executeAgentStep(input: AgentStepInput): Promise<StepOutco
     worktree: input.worktree,
     baseCommit: input.baseCommit,
     verdictPath,
+    commitMessagePath,
   });
   const result = await invoke("agent", prompt);
+  if (commitMessagePath !== null) {
+    const message = (await readTextIfExists(commitMessagePath))?.trim() ?? "";
+    if (message !== "") {
+      await input.onCommitMessage(message);
+    }
+  }
   if (!result.ok) {
     return errored(step.id, `${step.agent.harness} failed: ${result.error}`);
   }

@@ -55,6 +55,7 @@ export const runStateSchema = z.object({
   executions: z.int().nonnegative(),
   failures: z.record(z.string(), z.int().nonnegative()),
   feedback: feedbackSchema.nullable(),
+  commitMessage: z.string().nullable().default(null),
   sessions: z.record(z.string(), sessionSchema),
   checkpoints: z.array(checkpointSchema),
   error: runErrorSchema.nullable(),

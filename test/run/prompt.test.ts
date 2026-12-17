@@ -6,7 +6,14 @@ function agent(prompt: string, verdict = false): AgentDefinition {
   return { name: "coder", harness: "claude-code", prompt, verdict, model: null, args: [] };
 }
 
-const common = { task: "Add a --verbose flag", worktree: "/w", baseCommit: "abc123", verdictPath: null, feedback: null };
+const common = {
+  task: "Add a --verbose flag",
+  worktree: "/w",
+  baseCommit: "abc123",
+  verdictPath: null,
+  commitMessagePath: "/runs/1/commit-message.txt",
+  feedback: null,
+};
 
 describe("buildAgentPrompt", () => {
   it("substitutes {{task}} and adds the Factory rules", () => {
@@ -21,6 +28,7 @@ describe("buildAgentPrompt", () => {
         '- You are the "coder" agent of a Factory software factory, working in an isolated git worktree: /w.',
         "- All changes made during this run are visible with `git diff abc123`.",
         "- Never commit, push, create branches or tags, stash, or rewrite git history: Factory commits the work itself.",
+        "- Before you finish, write a commit message describing all uncommitted changes of the worktree to the file /runs/1/commit-message.txt: a subject line, then an optional body after a blank line. Follow the conventions of the repository (`git log`) unless your instructions say otherwise.",
         "",
       ].join("\n"),
     );
@@ -43,10 +51,16 @@ describe("buildAgentPrompt", () => {
   });
 
   it("tells judges where to write their verdict", () => {
-    const prompt = buildAgentPrompt({ ...common, agent: agent("Review {{task}}", true), verdictPath: "/runs/1/verdict.json" });
+    const prompt = buildAgentPrompt({
+      ...common,
+      agent: agent("Review {{task}}", true),
+      verdictPath: "/runs/1/verdict.json",
+      commitMessagePath: null,
+    });
 
     expect(prompt).toContain("Factory reads your verdict only from the file /runs/1/verdict.json");
     expect(prompt).toContain('"findings" must list every problem');
+    expect(prompt).not.toContain("commit message");
   });
 });
 

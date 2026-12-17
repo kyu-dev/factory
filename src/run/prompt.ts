@@ -10,6 +10,7 @@ export interface AgentPromptInput {
   worktree: string;
   baseCommit: string;
   verdictPath: string | null;
+  commitMessagePath: string | null;
 }
 
 const VERDICT_RULES =
@@ -42,6 +43,11 @@ function factoryRules(input: AgentPromptInput): string {
     `All changes made during this run are visible with \`git diff ${input.baseCommit}\`.`,
     "Never commit, push, create branches or tags, stash, or rewrite git history: Factory commits the work itself.",
   ];
+  if (input.commitMessagePath !== null) {
+    rules.push(
+      `Before you finish, write a commit message describing all uncommitted changes of the worktree to the file ${input.commitMessagePath}: a subject line, then an optional body after a blank line. Follow the conventions of the repository (\`git log\`) unless your instructions say otherwise.`,
+    );
+  }
   if (input.verdictPath !== null) {
     rules.push(
       `Factory reads your verdict only from the file ${input.verdictPath}, not from your messages. Write it there as JSON before you finish, for example: ${VERDICT_EXAMPLE}`,
