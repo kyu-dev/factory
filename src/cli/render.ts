@@ -48,6 +48,9 @@ export function renderRunSummary(summary: RunSummary): string {
   if (summary.worktree !== null) {
     rows.push(["worktree", `${summary.worktree} (${summary.branch})`]);
   }
+  if (summary.cleanedAt !== null) {
+    rows.push(["worktree", `removed with its branch at ${summary.cleanedAt}`]);
+  }
   const lastCheckpoint = summary.checkpoints.at(-1);
   if (lastCheckpoint !== undefined) {
     rows.push(["commits", `${summary.checkpoints.length}, last ${lastCheckpoint.commit.slice(0, 12)}`]);

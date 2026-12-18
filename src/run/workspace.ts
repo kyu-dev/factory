@@ -4,9 +4,13 @@ import { FactoryError } from "../errors.ts";
 import { pathExists } from "../infra/fs.ts";
 import {
   addWorktree,
+  branchExists,
+  deleteBranch,
   filterIgnoredPaths,
   listIgnoredFilesOutsideIgnoredDirectories,
   listWorktreePaths,
+  pruneWorktrees,
+  removeWorktree,
   resolveCommit,
 } from "../infra/git.ts";
 import { describeExit, LogFile, succeeded } from "../infra/process.ts";
@@ -52,6 +56,16 @@ export async function materializeWorkspace(repository: string, workspace: Worksp
     await addWorktree(repository, workspace.path, workspace.branch, workspace.baseCommit);
   }
   return copyIgnoredEnvFiles(repository, workspace.path);
+}
+
+export async function removeWorkspace(repository: string, workspace: Workspace): Promise<void> {
+  if (await isRegisteredWorktree(repository, workspace.path)) {
+    await removeWorktree(repository, workspace.path);
+  }
+  await pruneWorktrees(repository);
+  if (await branchExists(repository, workspace.branch)) {
+    await deleteBranch(repository, workspace.branch);
+  }
 }
 
 async function isRegisteredWorktree(repository: string, path: string): Promise<boolean> {

@@ -27,6 +27,7 @@ const ERROR_EXIT_CODES: Record<ErrorCode, ExitCodeValue> = {
   RUN_LOCKED: ExitCode.conflict,
   RUN_NOT_RUNNING: ExitCode.conflict,
   RUN_NOT_RESUMABLE: ExitCode.conflict,
+  RUN_NOT_FINISHED: ExitCode.conflict,
   FLOW_CHANGED: ExitCode.conflict,
   RECURSIVE_RUN: ExitCode.conflict,
   GIT_FAILED: ExitCode.environment,

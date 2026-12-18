@@ -8,6 +8,7 @@ import { resolveFactoryHome } from "../project/paths.ts";
 import { initCommand, validateCommand, type InitCommandOptions, type ProjectSelectionOptions } from "./commands/project.ts";
 import {
   abandonCommand,
+  cleanCommand,
   resumeCommand,
   runCommand,
   runsCommand,
@@ -137,6 +138,12 @@ function buildProgram(run: CommandRunner, streams: Streams): Command {
     .description("mark a run as abandoned so that it is never resumed")
     .argument("<run-id>")
     .action((runId: string) => run((context) => abandonCommand(context, runId)));
+
+  program
+    .command("clean")
+    .description("remove the worktree and the branch of a succeeded or abandoned run; its history stays")
+    .argument("<run-id>")
+    .action((runId: string) => run((context) => cleanCommand(context, runId)));
 
   return program;
 }

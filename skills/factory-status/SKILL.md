@@ -19,10 +19,10 @@ factory status <run-id> --json # one run in detail; without id: the latest run o
 |---|---|---|
 | `queued` | Created, never started. | `factory resume <id> --detach --json` |
 | `running` | A live process executes it (`pid`). | Wait. `factory stop <id>` only if asked or clearly stuck. |
-| `succeeded` | The flow completed. | Report the branch, worktree and commits. |
+| `succeeded` | The flow completed. | Report the branch, worktree and commits. Once the user merged or dropped it: `factory clean <id> --json`. |
 | `failed` | A step failed beyond its `on_fail` policy, the setup failed, or an environment error occurred. | Diagnose, then resume or abandon. |
 | `interrupted` | Stopped by a signal, a crash or a reboot. | Resume. |
-| `abandoned` | Given up; never resumed. | Nothing. |
+| `abandoned` | Given up; never resumed. | `factory clean <id> --json` removes its worktree and branch. |
 
 ## Diagnose a failed run
 

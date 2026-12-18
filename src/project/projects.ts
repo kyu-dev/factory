@@ -36,6 +36,18 @@ function readRepository(source: string): { repository: string | null; problem: s
   return { repository: project, problem: null };
 }
 
+export async function readProjectRepository(paths: ProjectPaths): Promise<string> {
+  const source = await readTextIfExists(paths.factory);
+  if (source === null) {
+    throw new FactoryError("PROJECT_NOT_FOUND", `No factory file at ${paths.factory}`);
+  }
+  const { repository, problem } = readRepository(source);
+  if (repository === null) {
+    throw new FactoryError("INVALID_CONFIG", `${paths.factory} is invalid: ${problem}`);
+  }
+  return repository;
+}
+
 export async function findProjectsForRepository(home: string, repository: string): Promise<ProjectEntry[]> {
   const matches: ProjectEntry[] = [];
   for (const entry of await listProjects(home)) {

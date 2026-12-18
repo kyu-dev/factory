@@ -101,7 +101,7 @@ flow:
 6. **Errors.** Harness errors (crash, API error, exhausted credits) are retried when `on_fail: retry`; they are never sent to another agent, so a judge that crashes stops the run instead of bouncing work back to the coder.
 7. **Commits.** Agents are told never to commit. The factory commits all changes each time a gate passes. The message comes from the agents: every agent except judges is asked to write one describing all uncommitted changes, following the conventions of the repository, to `runs/<run-id>/<NNNN>-<step>/commit-message.txt`. The last one written since the previous gate is used; without one, the subject is `factory: checkpoint`. The factory adds `Factory-Run` and `Factory-Step` trailers. Repository hooks are skipped: gates are the checks.
 8. **Sessions.** Each agent keeps one harness session for the whole run: a coder sent back by a gate or a judge resumes its own context. Judges have their own sessions. A new run starts new sessions.
-9. **End.** The branch stays in the worktree. The factory never pushes or merges.
+9. **End.** The branch stays in the worktree. The factory never pushes or merges. Once the work is merged or no longer wanted, `factory clean <run-id>` removes the worktree and the branch of a succeeded or abandoned run; the run history stays, and the commits stay listed in `factory status`.
 
 The state of a run is `runs/<run-id>/state.json` (current step, failure counters, pending feedback and commit message, sessions, commits). `factory resume <run-id>` continues an interrupted or failed run from the step where it stopped, in the same worktree and sessions; the step that failed gets a fresh failure budget. A run is executed by one process at a time (lock per run). Changing the flow under a run in progress is refused (`FLOW_CHANGED`); fixing commands or prompts is fine.
 
@@ -121,6 +121,7 @@ Every command accepts `--json` (one JSON document on stdout; progress goes to st
 | `factory runs [--project <id>] [--all] [--limit <n>]` | List runs, newest first. |
 | `factory stop <run-id> [--timeout <seconds>]` | Interrupt a running run (resumable). |
 | `factory abandon <run-id>` | Mark a run as never to be resumed. |
+| `factory clean <run-id>` | Remove the worktree and the branch of a succeeded or abandoned run. |
 
 The JSON output is the only contract for clients: do not parse `state.json`, `events.jsonl` or `factory.yaml`. `factory status --json` also gives three fields that `factory runs --json` does not:
 
@@ -137,7 +138,7 @@ Errors are printed as `{ "error": { "code", "message", "details"? } }` with `--j
 | 2 | Usage error. |
 | 3 | Invalid configuration or unavailable harness. |
 | 4 | Repository, project or run not found. |
-| 5 | Conflict: already initialized, run locked or not resumable, flow changed, recursive run. |
+| 5 | Conflict: already initialized, run locked, not resumable or not finished, flow changed, recursive run. |
 | 6 | The run was interrupted. |
 | 7 | Environment failure: git, state files, background start. |
 | 70 | Internal error. |

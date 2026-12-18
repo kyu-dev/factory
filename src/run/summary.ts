@@ -18,6 +18,7 @@ export interface RunSummary {
   worktree: string | null;
   branch: string | null;
   baseCommit: string | null;
+  cleanedAt: string | null;
   checkpoints: RunState["checkpoints"];
   paths: {
     run: string;
@@ -50,9 +51,10 @@ export async function summarizeRun(location: RunLocation, state: RunState): Prom
     failures: state.failures,
     error: state.error,
     feedback: state.feedback,
-    worktree: state.workspace?.path ?? null,
-    branch: state.workspace?.branch ?? null,
+    worktree: state.cleanedAt === null ? (state.workspace?.path ?? null) : null,
+    branch: state.cleanedAt === null ? (state.workspace?.branch ?? null) : null,
     baseCommit: state.workspace?.baseCommit ?? null,
+    cleanedAt: state.cleanedAt,
     checkpoints: state.checkpoints,
     paths: {
       run: location.run.root,

@@ -6,7 +6,7 @@ import { runPaths } from "../../project/paths.ts";
 import { listProjects, resolveProject } from "../../project/projects.ts";
 import { detailRun } from "../../run/details.ts";
 import { assertFlowCompatible, assertResumable } from "../../run/executor.ts";
-import { abandonRun, assertNotInsideRun } from "../../run/lifecycle.ts";
+import { abandonRun, assertNotInsideRun, cleanRun } from "../../run/lifecycle.ts";
 import { readLiveLockOwner } from "../../run/lock.ts";
 import {
   createRun,
@@ -158,5 +158,11 @@ export async function stopCommand(context: CommandContext, runId: string, option
 export async function abandonCommand(context: CommandContext, runId: string): Promise<ExitCodeValue> {
   const location = await findRun(context.home, runId);
   await reportRun(context, location, await abandonRun(location, context.clock()));
+  return ExitCode.success;
+}
+
+export async function cleanCommand(context: CommandContext, runId: string): Promise<ExitCodeValue> {
+  const location = await findRun(context.home, runId);
+  await reportRun(context, location, await cleanRun(location, context.clock()));
   return ExitCode.success;
 }

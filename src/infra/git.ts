@@ -80,6 +80,18 @@ export async function addWorktree(
   await git(repository, ["worktree", "add", "-b", branch, path, baseCommit]);
 }
 
+export async function removeWorktree(repository: string, path: string): Promise<void> {
+  await git(repository, ["worktree", "remove", "--force", path]);
+}
+
+export async function pruneWorktrees(repository: string): Promise<void> {
+  await git(repository, ["worktree", "prune"]);
+}
+
+export async function deleteBranch(repository: string, branch: string): Promise<void> {
+  await git(repository, ["branch", "--delete", "--force", branch]);
+}
+
 export async function listIgnoredFilesOutsideIgnoredDirectories(repository: string): Promise<string[]> {
   const output = await git(repository, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"]);
   return output.split("\0").filter((entry) => entry !== "" && !entry.endsWith("/"));

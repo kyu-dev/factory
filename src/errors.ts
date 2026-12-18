@@ -10,6 +10,7 @@ export type ErrorCode =
   | "RUN_LOCKED"
   | "RUN_NOT_RUNNING"
   | "RUN_NOT_RESUMABLE"
+  | "RUN_NOT_FINISHED"
   | "FLOW_CHANGED"
   | "RECURSIVE_RUN"
   | "HARNESS_UNAVAILABLE"

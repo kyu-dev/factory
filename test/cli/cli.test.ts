@@ -3,7 +3,8 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { createRepository, temporaryDirectory } from "../helpers.ts";
+import { pathExists } from "../../src/infra/fs.ts";
+import { createRepository, git, temporaryDirectory } from "../helpers.ts";
 
 const CLI = fileURLToPath(new URL("../../src/cli.ts", import.meta.url));
 
@@ -158,8 +159,18 @@ describe("factory CLI", () => {
     expect(stopped.json).toMatchObject({ id, status: "interrupted", pid: null });
     expect(await readFile(join(home, "projects", "repository", "runs", id, "process.log"), "utf8")).toContain("run interrupted");
 
+    expect(cli(repository, home, ["clean", id, "--json"]).json).toMatchObject({ error: { code: "RUN_NOT_FINISHED" } });
     expect(cli(repository, home, ["abandon", id, "--json"]).json).toMatchObject({ status: "abandoned" });
     expect(cli(repository, home, ["resume", id, "--json"]).status).toBe(5);
+
+    const worktree = join(home, "projects", "repository", "worktrees", id);
+    const cleaned = cli(repository, home, ["clean", id, "--json"]);
+    expect(cleaned.status).toBe(0);
+    expect(cleaned.json).toMatchObject({ id, status: "abandoned", worktree: null, branch: null });
+    expect((cleaned.json as { cleanedAt: string | null }).cleanedAt).not.toBeNull();
+    expect(await pathExists(worktree)).toBe(false);
+    expect(git(repository, "branch", "--list", `factory/${id}`)).toBe("");
+    expect(git(repository, "worktree", "list")).not.toContain(id);
   });
 
   it("lists runs even when one of them is unreadable", async () => {
