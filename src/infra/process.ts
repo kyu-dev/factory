@@ -1,9 +1,12 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createWriteStream, type WriteStream } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
+import { promisify } from "node:util";
 import { AbortedError, isNodeError } from "../errors.ts";
 import { formatDuration } from "./duration.ts";
+
+const execFileAsync = promisify(execFile);
 
 const KILL_GRACE_PERIOD_MS = 5_000;
 
@@ -109,6 +112,33 @@ export function describeExit(result: ProcessResult): string {
 
 export function succeeded(result: ProcessResult): boolean {
   return result.exitCode === 0 && result.timedOutAfterMs === null;
+}
+
+export function spawnDetached(
+  command: string,
+  args: readonly string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  logFd: number,
+): ChildProcess {
+  return spawn(command, args, {
+    cwd,
+    env,
+    detached: true,
+    stdio: ["ignore", logFd, logFd],
+  });
+}
+
+export async function processStartTime(pid: number): Promise<string | null> {
+  try {
+    const { stdout } = await execFileAsync("ps", ["-o", "lstart=", "-p", String(pid)], {
+      env: { ...process.env, LC_ALL: "C" },
+    });
+    const startedAt = stdout.trim();
+    return startedAt === "" ? null : startedAt;
+  } catch {
+    return null;
+  }
 }
 
 export class TailBuffer {

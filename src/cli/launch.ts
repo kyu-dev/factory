@@ -1,8 +1,8 @@
-import { spawn, type ChildProcess } from "node:child_process";
 import { open } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { FactoryError } from "../errors.ts";
 import type { Factory } from "../factory/factory.ts";
+import { spawnDetached } from "../infra/process.ts";
 import { executeRun } from "../run/executor.ts";
 import { readLiveLockOwner } from "../run/lock.ts";
 import type { RunLocation } from "../run/run-store.ts";
@@ -47,14 +47,15 @@ export async function runInForeground(context: CommandContext, location: RunLoca
 
 export async function launchDetached(context: CommandContext, location: RunLocation): Promise<void> {
   const log = await open(location.run.processLog, "a");
-  let child: ChildProcess;
+  let child: DetachedChild;
   try {
-    child = spawn(process.execPath, [...process.execArgv, context.entryPoint, "resume", location.run.id], {
-      cwd: location.project.root,
-      env: { ...context.env, FACTORY_HOME: context.home },
-      detached: true,
-      stdio: ["ignore", log.fd, log.fd],
-    });
+    child = spawnDetached(
+      process.execPath,
+      [...process.execArgv, context.entryPoint, "resume", location.run.id],
+      location.project.root,
+      { ...context.env, FACTORY_HOME: context.home },
+      log.fd,
+    );
   } finally {
     await log.close();
   }
@@ -71,7 +72,9 @@ interface ChildExit {
   error: Error | null;
 }
 
-async function waitForStart(child: ChildProcess, location: RunLocation): Promise<void> {
+type DetachedChild = ReturnType<typeof spawnDetached>;
+
+async function waitForStart(child: DetachedChild, location: RunLocation): Promise<void> {
   const observed: { exit: ChildExit | null } = { exit: null };
   child.once("exit", (code) => {
     observed.exit = { code, error: null };

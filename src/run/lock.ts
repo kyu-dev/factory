@@ -1,13 +1,10 @@
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { link, open, rm, stat, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
-import { promisify } from "node:util";
 import { z } from "zod";
 import { FactoryError, isNodeError } from "../errors.ts";
 import { readTextIfExists } from "../infra/fs.ts";
-
-const execFileAsync = promisify(execFile);
+import { processStartTime } from "../infra/process.ts";
 
 const ACQUIRE_ATTEMPTS = 5;
 const GUARD_WAIT_MS = 50;
@@ -127,18 +124,6 @@ async function isOwnerAlive(owner: LockOwner): Promise<boolean> {
     return true;
   }
   return (await processStartTime(owner.pid)) === owner.processStartedAt;
-}
-
-async function processStartTime(pid: number): Promise<string | null> {
-  try {
-    const { stdout } = await execFileAsync("ps", ["-o", "lstart=", "-p", String(pid)], {
-      env: { ...process.env, LC_ALL: "C" },
-    });
-    const startedAt = stdout.trim();
-    return startedAt === "" ? null : startedAt;
-  } catch {
-    return null;
-  }
 }
 
 async function removeStaleLock(files: LockFiles, staleContent: string): Promise<void> {
