@@ -1,5 +1,5 @@
 import { validateFactoryFile } from "../../factory/load.ts";
-import type { ConfigIssue } from "../../factory/parse.ts";
+import type { ConfigIssue } from "../../factory/issues.ts";
 import type { HarnessName } from "../../harness/harness.ts";
 import { initProject } from "../../project/init.ts";
 import { resolveProject } from "../../project/projects.ts";

@@ -5,7 +5,8 @@ import { findExecutable } from "../infra/executables.ts";
 import { isDirectory, readTextIfExists } from "../infra/fs.ts";
 import { findRepositoryRoot } from "../infra/git.ts";
 import type { Factory } from "./factory.ts";
-import { formatIssue, parseFactory, type ConfigIssue, type FactoryParseResult } from "./parse.ts";
+import { formatIssue, type ConfigIssue } from "./issues.ts";
+import { parseFactory, type FactoryParseResult } from "./parse.ts";
 
 export interface FactoryValidation {
   factory: Factory | null;
