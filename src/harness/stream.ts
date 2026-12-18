@@ -33,46 +33,21 @@ export interface StreamingProcessResult {
   stderr: string;
 }
 
-export async function runJsonStreamingHarness(input: {
+interface StreamingHarnessInput {
   binary: string;
   args: readonly string[];
   invocation: HarnessInvocation;
   env: NodeJS.ProcessEnv;
   onEvent: (event: unknown) => void;
-}): Promise<StreamingProcessResult> {
-  const { invocation } = input;
-  const eventsLog = await LogFile.open(invocation.logs.events);
-  const stderrLog = await LogFile.open(invocation.logs.stderr);
+}
+
+export async function runJsonStreamingHarness(input: StreamingHarnessInput): Promise<StreamingProcessResult> {
+  const eventsLog = await LogFile.open(input.invocation.logs.events);
+  const stderrLog = await LogFile.open(input.invocation.logs.stderr);
   const stderr = new TailBuffer(STDERR_TAIL_BYTES);
   const splitter = new JsonLineSplitter();
-  const dispatch = (lines: string[]) => {
-    for (const line of lines) {
-      const event = parseJsonOrUndefined(line);
-      if (event !== undefined) {
-        input.onEvent(event);
-      }
-    }
-  };
-
   try {
-    const result = await runProcess({
-      command: input.binary,
-      args: input.args,
-      cwd: invocation.cwd,
-      env: input.env,
-      signal: invocation.signal,
-      timeoutMs: invocation.timeoutMs,
-      input: invocation.prompt,
-      onStdout: (chunk) => {
-        eventsLog.write(chunk);
-        dispatch(splitter.push(chunk));
-      },
-      onStderr: (chunk) => {
-        stderrLog.write(chunk);
-        stderr.push(chunk);
-      },
-    });
-    dispatch(splitter.end());
+    const result = await runStreamingProcess(input, eventsLog, stderrLog, stderr, splitter);
     return { process: result, stderr: stderr.toString().trim() };
   } catch (error) {
     if (isNodeError(error, "ENOENT")) {
@@ -81,5 +56,43 @@ export async function runJsonStreamingHarness(input: {
     throw error;
   } finally {
     await Promise.all([eventsLog.close(), stderrLog.close()]);
+  }
+}
+
+async function runStreamingProcess(
+  input: StreamingHarnessInput,
+  eventsLog: LogFile,
+  stderrLog: LogFile,
+  stderr: TailBuffer,
+  splitter: JsonLineSplitter,
+): Promise<ProcessResult> {
+  const { invocation } = input;
+  const result = await runProcess({
+    command: input.binary,
+    args: input.args,
+    cwd: invocation.cwd,
+    env: input.env,
+    signal: invocation.signal,
+    timeoutMs: invocation.timeoutMs,
+    input: invocation.prompt,
+    onStdout: (chunk) => {
+      eventsLog.write(chunk);
+      dispatchJsonLines(splitter.push(chunk), input.onEvent);
+    },
+    onStderr: (chunk) => {
+      stderrLog.write(chunk);
+      stderr.push(chunk);
+    },
+  });
+  dispatchJsonLines(splitter.end(), input.onEvent);
+  return result;
+}
+
+function dispatchJsonLines(lines: string[], onEvent: (event: unknown) => void): void {
+  for (const line of lines) {
+    const event = parseJsonOrUndefined(line);
+    if (event !== undefined) {
+      onEvent(event);
+    }
   }
 }

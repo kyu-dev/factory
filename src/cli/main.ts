@@ -76,11 +76,22 @@ function buildProgram(run: CommandRunner, streams: Streams): Command {
       writeErr: streams.stderr,
       outputError: () => undefined,
     });
+  registerProjectCommands(program, run);
+  registerLaunchCommands(program, run);
+  registerInspectionCommands(program, run);
+  registerControlCommands(program, run);
+  return program;
+}
 
-  const harnessOption = () =>
-    new Option("--harness <name>", "harness of the agents").choices(HARNESS_NAMES).default(HARNESS_NAMES[0]);
-  const projectOption = () => new Option("--project <id>", "project id (defaults to the project of the current repository)");
+function harnessOption(): Option {
+  return new Option("--harness <name>", "harness of the agents").choices(HARNESS_NAMES).default(HARNESS_NAMES[0]);
+}
 
+function projectOption(): Option {
+  return new Option("--project <id>", "project id (defaults to the project of the current repository)");
+}
+
+function registerProjectCommands(program: Command, run: CommandRunner): void {
   program
     .command("init")
     .description("create the project of the current repository in ~/.factory/projects")
@@ -93,7 +104,9 @@ function buildProgram(run: CommandRunner, streams: Streams): Command {
     .description("check factory.yaml and report precise errors")
     .addOption(projectOption())
     .action((options: ProjectSelectionOptions) => run((context) => validateCommand(context, options)));
+}
 
+function registerLaunchCommands(program: Command, run: CommandRunner): void {
   program
     .command("run")
     .description("start a run of the factory on a task")
@@ -108,7 +121,9 @@ function buildProgram(run: CommandRunner, streams: Streams): Command {
     .argument("<run-id>")
     .option("--detach", "resume in the background")
     .action((runId: string, options: ResumeCommandOptions) => run((context) => resumeCommand(context, runId, options)));
+}
 
+function registerInspectionCommands(program: Command, run: CommandRunner): void {
   program
     .command("status")
     .description("show the state of a run (defaults to the latest run of the project)")
@@ -125,7 +140,9 @@ function buildProgram(run: CommandRunner, streams: Streams): Command {
     .option("--all", "list the runs of every project")
     .option("--limit <count>", "maximum number of runs", parsePositiveInteger)
     .action((options: RunsCommandOptions) => run((context) => runsCommand(context, options)));
+}
 
+function registerControlCommands(program: Command, run: CommandRunner): void {
   program
     .command("stop")
     .description("interrupt a running run; it can be resumed later")
@@ -144,8 +161,6 @@ function buildProgram(run: CommandRunner, streams: Streams): Command {
     .description("remove the worktree and the branch of a succeeded or abandoned run; its history stays")
     .argument("<run-id>")
     .action((runId: string) => run((context) => cleanCommand(context, runId)));
-
-  return program;
 }
 
 function handleCommanderError(error: CommanderError, output: Output): ExitCodeValue {

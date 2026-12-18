@@ -29,11 +29,15 @@ export interface ProcessResult {
   timedOutAfterMs: number | null;
 }
 
+interface ProcessStop {
+  hasTimedOut: () => boolean;
+  cleanup: () => void;
+}
+
 export function runProcess(spec: ProcessSpec): Promise<ProcessResult> {
   if (spec.signal.aborted) {
     return Promise.reject(new AbortedError());
   }
-
   return new Promise((resolve, reject) => {
     const child = spawn(spec.command, spec.args, {
       cwd: spec.cwd,
@@ -41,54 +45,55 @@ export function runProcess(spec: ProcessSpec): Promise<ProcessResult> {
       stdio: ["pipe", "pipe", "pipe"],
       detached: true,
     });
-
     child.stdin.on("error", (error) => {
       if (!isNodeError(error, "EPIPE")) {
         child.emit("error", error);
       }
     });
     child.stdin.end(spec.input);
-
-    let killTimer: NodeJS.Timeout | undefined;
-    let timedOut = false;
-    const stop = () => {
-      if (killTimer !== undefined) {
+    const stop = attachStopHandling(child, spec);
+    child.stdout.on("data", (chunk: Buffer) => spec.onStdout?.(chunk));
+    child.stderr.on("data", (chunk: Buffer) => spec.onStderr?.(chunk));
+    child.once("error", (error) => {
+      stop.cleanup();
+      reject(error);
+    });
+    child.once("close", (exitCode, signal) => {
+      stop.cleanup();
+      if (spec.signal.aborted) {
+        reject(new AbortedError());
         return;
       }
-      signalProcessGroup(child.pid, "SIGTERM");
-      killTimer = setTimeout(() => signalProcessGroup(child.pid, "SIGKILL"), KILL_GRACE_PERIOD_MS);
-    };
-    const timeoutTimer = setTimeout(() => {
-      timedOut = true;
-      stop();
-    }, spec.timeoutMs);
-    spec.signal.addEventListener("abort", stop, { once: true });
+      resolve({ exitCode, signal, timedOutAfterMs: stop.hasTimedOut() ? spec.timeoutMs : null });
+    });
+  });
+}
 
-    const cleanup = () => {
+function attachStopHandling(child: ChildProcess, spec: ProcessSpec): ProcessStop {
+  let killTimer: NodeJS.Timeout | undefined;
+  let timedOut = false;
+  const stop = (): void => {
+    if (killTimer !== undefined) {
+      return;
+    }
+    signalProcessGroup(child.pid, "SIGTERM");
+    killTimer = setTimeout(() => signalProcessGroup(child.pid, "SIGKILL"), KILL_GRACE_PERIOD_MS);
+  };
+  const timeoutTimer = setTimeout(() => {
+    timedOut = true;
+    stop();
+  }, spec.timeoutMs);
+  spec.signal.addEventListener("abort", stop, { once: true });
+  return {
+    hasTimedOut: () => timedOut,
+    cleanup: () => {
       spec.signal.removeEventListener("abort", stop);
       clearTimeout(timeoutTimer);
       if (killTimer !== undefined) {
         clearTimeout(killTimer);
       }
-    };
-
-    child.stdout.on("data", (chunk: Buffer) => spec.onStdout?.(chunk));
-    child.stderr.on("data", (chunk: Buffer) => spec.onStderr?.(chunk));
-
-    child.once("error", (error) => {
-      cleanup();
-      reject(error);
-    });
-
-    child.once("close", (exitCode, signal) => {
-      cleanup();
-      if (spec.signal.aborted) {
-        reject(new AbortedError());
-        return;
-      }
-      resolve({ exitCode, signal, timedOutAfterMs: timedOut ? spec.timeoutMs : null });
-    });
-  });
+    },
+  };
 }
 
 function signalProcessGroup(pid: number | undefined, signal: NodeJS.Signals): void {

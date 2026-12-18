@@ -54,20 +54,34 @@ async function checkEnvironment(
   harnesses: HarnessRegistry,
   env: NodeJS.ProcessEnv,
 ): Promise<ConfigIssue[]> {
-  const errors: ConfigIssue[] = [];
+  return [
+    ...(await projectDirectoryIssues(factory, parsed)),
+    ...(await harnessAvailabilityIssues(factory, parsed, harnesses, env)),
+  ];
+}
 
+async function projectDirectoryIssues(factory: Factory, parsed: FactoryParseResult): Promise<ConfigIssue[]> {
   if (!(await isDirectory(factory.project))) {
-    errors.push(parsed.issueAt(["project"], `directory ${factory.project} does not exist`));
-  } else {
-    const root = await findRepositoryRoot(factory.project);
-    const project = await realpath(factory.project);
-    if (root === null) {
-      errors.push(parsed.issueAt(["project"], `${factory.project} is not inside a git repository`));
-    } else if (root !== project) {
-      errors.push(parsed.issueAt(["project"], `must be the root of the git repository (${root})`));
-    }
+    return [parsed.issueAt(["project"], `directory ${factory.project} does not exist`)];
   }
+  const root = await findRepositoryRoot(factory.project);
+  const project = await realpath(factory.project);
+  if (root === null) {
+    return [parsed.issueAt(["project"], `${factory.project} is not inside a git repository`)];
+  }
+  if (root !== project) {
+    return [parsed.issueAt(["project"], `must be the root of the git repository (${root})`)];
+  }
+  return [];
+}
 
+async function harnessAvailabilityIssues(
+  factory: Factory,
+  parsed: FactoryParseResult,
+  harnesses: HarnessRegistry,
+  env: NodeJS.ProcessEnv,
+): Promise<ConfigIssue[]> {
+  const errors: ConfigIssue[] = [];
   const reported = new Set<string>();
   for (const step of factory.flow) {
     if (step.kind !== "agent" || reported.has(step.agent.name)) {
