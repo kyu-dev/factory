@@ -5,7 +5,7 @@ import { findExecutable } from "../infra/executables.ts";
 import { isDirectory } from "../infra/fs.ts";
 import { findRepositoryRoot } from "../infra/git.ts";
 import type { Factory } from "./factory.ts";
-import { parseFactory, type ConfigIssue, type FactoryParseResult } from "./parse.ts";
+import { formatIssue, parseFactory, type ConfigIssue, type FactoryParseResult } from "./parse.ts";
 
 export interface FactoryValidation {
   factory: Factory | null;
@@ -33,16 +33,10 @@ export async function validateFactoryFile(
 export async function loadFactory(path: string, harnesses: HarnessRegistry, env: NodeJS.ProcessEnv): Promise<Factory> {
   const validation = await validateFactoryFile(path, harnesses, env);
   if (validation.factory === null) {
-    const summary = validation.errors.map(formatIssue).join("\n");
+    const summary = validation.errors.map((issue) => `  ${formatIssue(issue)}`).join("\n");
     throw new FactoryError("INVALID_CONFIG", `${path} is invalid:\n${summary}`, { errors: validation.errors });
   }
   return validation.factory;
-}
-
-export function formatIssue(issue: ConfigIssue): string {
-  const location = issue.line === null ? "" : `line ${issue.line}:${issue.column}: `;
-  const subject = issue.path === "" ? "" : `${issue.path} `;
-  return `  ${location}${subject}${issue.message}`;
 }
 
 async function readFactorySource(path: string): Promise<string> {

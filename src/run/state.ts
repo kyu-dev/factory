@@ -63,8 +63,6 @@ export const runStateSchema = z.object({
 
 export type RunState = z.output<typeof runStateSchema>;
 export type Feedback = z.output<typeof feedbackSchema>;
-export type FeedbackKind = Feedback["kind"];
-export type Cursor = z.output<typeof cursorSchema>;
 export type Workspace = z.output<typeof workspaceSchema>;
 export type AgentSession = z.output<typeof sessionSchema>;
 export type RunError = z.output<typeof runErrorSchema>;

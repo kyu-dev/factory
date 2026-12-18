@@ -1,4 +1,4 @@
-import type { ConfigIssue } from "../factory/parse.ts";
+import { formatIssue, type ConfigIssue } from "../factory/parse.ts";
 import type { RunEvent } from "../run/events.ts";
 import type { UnreadableRun } from "../run/run-store.ts";
 import type { RunListItem, RunSummary } from "../run/summary.ts";
@@ -75,11 +75,7 @@ export function renderRunList(runs: readonly RunListItem[], unreadable: readonly
 }
 
 export function renderIssues(label: string, issues: readonly ConfigIssue[]): string[] {
-  return issues.map((issue) => {
-    const location = issue.line === null ? "" : `line ${issue.line}:${issue.column} `;
-    const path = issue.path === "" ? "" : `${issue.path}: `;
-    return `${label} ${location}${path}${issue.message}`;
-  });
+  return issues.map((issue) => `${label} ${formatIssue(issue)}`);
 }
 
 function firstLine(text: string): string {

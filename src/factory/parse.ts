@@ -21,6 +21,12 @@ export interface ConfigIssue {
 
 export type IssuePath = readonly (string | number)[];
 
+export function formatIssue(issue: ConfigIssue): string {
+  const location = issue.line === null ? "" : `line ${issue.line}:${issue.column} `;
+  const path = issue.path === "" ? "" : `${issue.path}: `;
+  return `${location}${path}${issue.message}`;
+}
+
 export interface FactoryParseResult {
   factory: Factory | null;
   errors: ConfigIssue[];
