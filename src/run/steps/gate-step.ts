@@ -28,6 +28,7 @@ export async function executeGateStep(input: GateStepInput): Promise<StepOutcome
         cwd: input.cwd,
         env: input.env,
         signal: input.signal,
+        timeoutMs: input.step.timeoutMs,
         log,
         tailBytes: GATE_TAIL_BYTES,
       });

@@ -12,7 +12,7 @@ const reviewer: AgentDefinition = {
 };
 
 function agentStep(onFail: Step["onFail"]): Step {
-  return { kind: "agent", index: 2, id: "reviewer", agent: reviewer, onFail };
+  return { kind: "agent", index: 2, id: "reviewer", agent: reviewer, onFail, timeoutMs: 60_000 };
 }
 
 describe("decideOnFailure", () => {

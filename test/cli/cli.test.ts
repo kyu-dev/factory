@@ -69,7 +69,7 @@ describe("factory CLI", () => {
           path: "flow[0].onfail",
           line: 4,
           column: 5,
-          message: 'unknown key "onfail" (did you mean "on_fail"?); allowed keys: gate, on_fail, max',
+          message: 'unknown key "onfail" (did you mean "on_fail"?); allowed keys: gate, on_fail, max, timeout',
         },
       ],
       warnings: [],

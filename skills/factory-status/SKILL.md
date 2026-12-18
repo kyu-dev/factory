@@ -35,6 +35,7 @@ Read `error.message` and `error.stepId` (null when the setup failed), then the l
 
 Then decide:
 
+- A step that timed out (`timed out after` in the error or the gate log): a gate command that never ends (watch mode, open handle) is a configuration fix; an agent that needs more time gets a larger `timeout` on its step.
 - Transient cause (credits exhausted, rate limit, network, machine asleep): `factory resume <id> --detach --json`. Resuming re-runs the failed step with a fresh failure budget, in the same worktree and agent sessions.
 - Fixable configuration (wrong setup or gate command, bad prompt): fix `factory.yaml` with the `factory-configure` skill, validate, then resume. Do not reorder or remove steps of a run in progress: resume refuses with `FLOW_CHANGED`.
 - Fixable environment (missing tool, service down): fix it, then resume.

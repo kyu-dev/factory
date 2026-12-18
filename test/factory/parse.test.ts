@@ -44,6 +44,7 @@ describe("parseFactory", () => {
       { id: "gate", kind: "gate", onFail: { kind: "goto", agent: "coder", stepIndex: 0, max: 3 } },
       { id: "reviewer", kind: "agent", onFail: { kind: "goto", agent: "coder", stepIndex: 0, max: 2 } },
     ]);
+    expect(result.factory?.flow.map((step) => step.timeoutMs)).toEqual([7_200_000, 1_800_000, 7_200_000]);
     expect(result.factory?.agents.get("reviewer")).toEqual({
       name: "reviewer",
       harness: "claude-code",
@@ -67,7 +68,7 @@ describe("parseFactory", () => {
       {
         path: "flow[0].onfail",
         line: 15,
-        message: 'unknown key "onfail" (did you mean "on_fail"?); allowed keys: agent, on_fail, max',
+        message: 'unknown key "onfail" (did you mean "on_fail"?); allowed keys: agent, on_fail, max, timeout',
       },
     ]);
   });
@@ -164,6 +165,36 @@ flow:
       { path: "agents.coder.prompt", line: 3, message: "unknown placeholder {{spec}}; available: {{task}}" },
       { path: "flow[0].max", line: 6, message: "has no effect without on_fail" },
       { path: "flow[1].gate", line: 7, message: "must contain at least one command" },
+    ]);
+  });
+
+  it("reads step timeouts and rejects invalid ones", () => {
+    const valid = parseFactory(`project: /repo
+agents:
+  coder: { harness: pi, prompt: code }
+flow:
+  - agent: coder
+    timeout: 45m
+  - gate: [npm test]
+    timeout: 90s
+`);
+    expect(valid.factory?.flow.map((step) => step.timeoutMs)).toEqual([2_700_000, 90_000]);
+
+    const source = `project: /repo
+agents:
+  coder: { harness: pi, prompt: code }
+flow:
+  - agent: coder
+    timeout: 30
+  - gate: [npm test]
+    timeout: 2d
+  - gate: [npm run lint]
+    timeout: 25h
+`;
+    expect(errorsOf(source)).toEqual([
+      { path: "flow[0].timeout", line: 6, message: "must be a duration such as 90s, 30m or 2h" },
+      { path: "flow[1].timeout", line: 8, message: "must be a duration such as 90s, 30m or 2h" },
+      { path: "flow[2].timeout", line: 10, message: "must be at most 24h" },
     ]);
   });
 

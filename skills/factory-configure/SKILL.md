@@ -45,6 +45,7 @@ flow:
       - npm run lint
       - npm test
     on_fail: coder                      # send the logs of the failed commands back to coder
+    timeout: 10m                        # limit per command (default 30m; agents: per call, default 2h)
   - agent: reviewer
     on_fail: coder                      # send the findings back to coder
     max: 2
@@ -53,7 +54,7 @@ flow:
 Semantics to respect:
 
 - Steps run in order. `on_fail: retry` re-runs the step; `on_fail: <agent>` jumps back to the nearest earlier step of that agent with the failure as feedback, then the flow continues from there. Without `on_fail`, a failure stops the run.
-- A gate fails when any of its commands exits non-zero; all its commands run so the feedback is complete.
+- A gate fails when any of its commands exits non-zero or runs past its `timeout`; all its commands run so the feedback is complete. Gate commands must end on their own: never use watch modes (`vitest` without `run`, `jest --watch`).
 - An agent with `verdict: true` writes `{ "pass": bool, "findings": [{ "file", "issue", "line"? }] }` to a file whose path the factory gives it; `pass: false` is a failure whose findings become the feedback. The factory adds these instructions to the prompt itself.
 - An agent without verdict only fails when its harness errors; such errors are only retried (`on_fail: retry`), never sent to another agent.
 - The factory commits after each gate that passes. Changes made after the last gate are never committed, so end the flow with a gate or a judge.

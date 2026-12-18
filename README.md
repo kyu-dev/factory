@@ -81,14 +81,15 @@ flow:
 | `flow[].gate` | Runs shell commands (`/bin/sh -c`) in the worktree. All of them run; the gate fails if any exits non-zero. |
 | `flow[].on_fail` | `retry` re-runs the step. `<agent>` jumps back to the nearest earlier step of that agent, with the failure as feedback, and the flow continues from there. Absent: a failure stops the run. |
 | `flow[].max` | How many times `on_fail` may fire for this step over the run (default 3). The next failure stops the run. |
+| `flow[].timeout` | Time limit as `90s`, `30m` or `2h` (at most `24h`): for each harness call of an agent (default `2h`), for each command of a gate (default `30m`). A process past its limit is stopped: an agent errors, a gate command fails with `timed out` in its feedback. Setup commands have a fixed `1h` limit. |
 
-`factory validate` rejects unknown keys (with suggestions), unknown agents, `on_fail` targets that do not run earlier, `max` without `on_fail`, unknown placeholders, and checks that the repository and the harness binaries exist. It warns about unused agents, flows without gate (nothing is ever committed) and agents whose changes come after the last gate.
+`factory validate` rejects unknown keys (with suggestions), unknown agents, `on_fail` targets that do not run earlier, `max` without `on_fail`, invalid timeouts, unknown placeholders, and checks that the repository and the harness binaries exist. It warns about unused agents, flows without gate (nothing is ever committed) and agents whose changes come after the last gate.
 
 ## How a run works
 
 1. **Worktree.** `factory run "<task>"` creates the run `<run-id>` and a git worktree on branch `factory/<run-id>` from the current `HEAD` of the repository (uncommitted changes are not included). Every `.env*` file ignored by git is copied into it, at every depth, so monorepos keep their environment files. A file is copied only if it is also ignored in the worktree: a rule that exists only in an uncommitted `.gitignore` would otherwise let the factory commit the file, so such files are skipped and reported.
 2. **Setup.** The `setup` commands run in the worktree.
-3. **Flow.** Steps run in order. A step passes, fails (red gate, rejecting judge) or errors (the harness failed). Every agent is told where the worktree is, how to see the changes of the run, and where the project memory is: a task such as `"implement memory/spec.md"` points to `~/.factory/projects/<id>/memory/spec.md`.
+3. **Flow.** Steps run in order. A step passes, fails (red gate, rejecting judge) or errors (the harness failed or timed out). Every agent is told where the worktree is, how to see the changes of the run, and where the project memory is: a task such as `"implement memory/spec.md"` points to `~/.factory/projects/<id>/memory/spec.md`.
 4. **Feedback.** When `on_fail` sends work back to an agent, the failure is injected into that agent's prompt: the tail of each failed gate command (with the path of the full log), or the findings of the judge. A retried agent receives its own error, after the feedback it was given before.
 5. **Judges.** An agent with `verdict: true` must write `runs/<run-id>/<NNNN>-<step>/verdict.json`:
 

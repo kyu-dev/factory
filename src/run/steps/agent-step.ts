@@ -50,6 +50,7 @@ export async function executeAgentStep(input: AgentStepInput): Promise<StepOutco
       env: verdictPath === null ? input.env : { ...input.env, FACTORY_VERDICT_PATH: verdictPath },
       logs: { events: join(directory, `${name}.events.jsonl`), stderr: join(directory, `${name}.stderr.log`) },
       signal: input.signal,
+      timeoutMs: step.timeoutMs,
       onSessionStarted: () => {
         if (!sessionStarted) {
           sessionStarted = true;

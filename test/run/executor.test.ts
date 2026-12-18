@@ -307,6 +307,26 @@ flow:
     expect(harness.calls[1]?.prompt).toContain('Step "coder" ended with an error:\nclaude-code failed: overloaded');
   });
 
+  it("stops a gate command that runs past its timeout and sends it back as feedback", async () => {
+    const fixture = await createFixture(
+      (repository) => `project: ${repository}
+agents:
+  coder: { harness: claude-code, prompt: code }
+flow:
+  - agent: coder
+  - gate: ["test -f feature.txt || sleep 30"]
+    timeout: 1s
+    on_fail: coder
+`,
+    );
+    const harness = new ScriptedHarness([doNothing, writeInWorktree("feature.txt", "x")]);
+
+    const state = await fixture.execute(harness);
+
+    expect(state.status).toBe("succeeded");
+    expect(harness.calls[1]?.prompt).toContain("`test -f feature.txt || sleep 30` failed (timed out after 1s)");
+  });
+
   it("keeps the pending feedback when it retries a harness error", async () => {
     const fixture = await createFixture(
       (repository) => `project: ${repository}

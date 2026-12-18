@@ -2,8 +2,12 @@ import { isAbsolute } from "node:path";
 import { isMap, isScalar, LineCounter, parseDocument, type Document, type YAMLError } from "yaml";
 import { z } from "zod";
 import { HARNESS_NAMES } from "../harness/harness.ts";
+import { formatDuration, parseDuration } from "../infra/duration.ts";
 import {
+  DEFAULT_AGENT_TIMEOUT_MS,
+  DEFAULT_GATE_COMMAND_TIMEOUT_MS,
   DEFAULT_MAX_FAILURES,
+  MAX_TIMEOUT_MS,
   RETRY,
   type AgentDefinition,
   type Factory,
@@ -73,16 +77,34 @@ const agentSchema = z.object({
   args: z.array(z.string({ error: "must be a string" }), { error: "must be a list of strings" }).default([]),
 });
 
-const failureFields = {
+const DURATION_HINT = "must be a duration such as 90s, 30m or 2h";
+
+const durationSchema = z
+  .string({ error: DURATION_HINT })
+  .transform((text, context) => {
+    const ms = parseDuration(text);
+    if (ms === null || ms === 0) {
+      context.addIssue({ code: "custom", message: DURATION_HINT });
+      return z.NEVER;
+    }
+    if (ms > MAX_TIMEOUT_MS) {
+      context.addIssue({ code: "custom", message: `must be at most ${formatDuration(MAX_TIMEOUT_MS)}` });
+      return z.NEVER;
+    }
+    return ms;
+  });
+
+const stepFields = {
   on_fail: nonEmptyString.optional(),
   max: z.int({ error: "must be a positive integer" }).positive({ error: "must be a positive integer" }).optional(),
+  timeout: durationSchema.optional(),
 };
 
-const agentStepSchema = z.object({ agent: nonEmptyString, ...failureFields });
+const agentStepSchema = z.object({ agent: nonEmptyString, ...stepFields });
 
 const gateStepSchema = z.object({
   gate: commandList.min(1, { error: "must contain at least one command" }),
-  ...failureFields,
+  ...stepFields,
 });
 
 type RawAgentStep = z.output<typeof agentStepSchema>;
@@ -303,7 +325,8 @@ function resolveFlow(rawSteps: readonly (RawStep | null)[], agents: ParsedAgents
 
     if (raw.kind === "gate") {
       if (onFail !== undefined) {
-        steps.push({ kind: "gate", index, id, commands: raw.gate, onFail });
+        const timeoutMs = raw.timeout ?? DEFAULT_GATE_COMMAND_TIMEOUT_MS;
+        steps.push({ kind: "gate", index, id, commands: raw.gate, onFail, timeoutMs });
       } else {
         complete = false;
       }
@@ -330,7 +353,7 @@ function resolveFlow(rawSteps: readonly (RawStep | null)[], agents: ParsedAgents
       complete = false;
       return;
     }
-    steps.push({ kind: "agent", index, id, agent, onFail });
+    steps.push({ kind: "agent", index, id, agent, onFail, timeoutMs: raw.timeout ?? DEFAULT_AGENT_TIMEOUT_MS });
   });
 
   return complete ? steps : null;

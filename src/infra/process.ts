@@ -3,6 +3,7 @@ import { createWriteStream, type WriteStream } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { AbortedError, isNodeError } from "../errors.ts";
+import { formatDuration } from "./duration.ts";
 
 const KILL_GRACE_PERIOD_MS = 5_000;
 
@@ -12,6 +13,7 @@ export interface ProcessSpec {
   cwd: string;
   env: NodeJS.ProcessEnv;
   signal: AbortSignal;
+  timeoutMs: number;
   input?: string;
   onStdout?: (chunk: Buffer) => void;
   onStderr?: (chunk: Buffer) => void;
@@ -20,6 +22,7 @@ export interface ProcessSpec {
 export interface ProcessResult {
   exitCode: number | null;
   signal: NodeJS.Signals | null;
+  timedOutAfterMs: number | null;
 }
 
 export function runProcess(spec: ProcessSpec): Promise<ProcessResult> {
@@ -43,14 +46,23 @@ export function runProcess(spec: ProcessSpec): Promise<ProcessResult> {
     child.stdin.end(spec.input);
 
     let killTimer: NodeJS.Timeout | undefined;
-    const abort = () => {
+    let timedOut = false;
+    const stop = () => {
+      if (killTimer !== undefined) {
+        return;
+      }
       signalProcessGroup(child.pid, "SIGTERM");
       killTimer = setTimeout(() => signalProcessGroup(child.pid, "SIGKILL"), KILL_GRACE_PERIOD_MS);
     };
-    spec.signal.addEventListener("abort", abort, { once: true });
+    const timeoutTimer = setTimeout(() => {
+      timedOut = true;
+      stop();
+    }, spec.timeoutMs);
+    spec.signal.addEventListener("abort", stop, { once: true });
 
     const cleanup = () => {
-      spec.signal.removeEventListener("abort", abort);
+      spec.signal.removeEventListener("abort", stop);
+      clearTimeout(timeoutTimer);
       if (killTimer !== undefined) {
         clearTimeout(killTimer);
       }
@@ -70,7 +82,7 @@ export function runProcess(spec: ProcessSpec): Promise<ProcessResult> {
         reject(new AbortedError());
         return;
       }
-      resolve({ exitCode, signal });
+      resolve({ exitCode, signal, timedOutAfterMs: timedOut ? spec.timeoutMs : null });
     });
   });
 }
@@ -89,11 +101,14 @@ function signalProcessGroup(pid: number | undefined, signal: NodeJS.Signals): vo
 }
 
 export function describeExit(result: ProcessResult): string {
+  if (result.timedOutAfterMs !== null) {
+    return `timed out after ${formatDuration(result.timedOutAfterMs)}`;
+  }
   return result.signal === null ? `exit code ${result.exitCode}` : `killed by ${result.signal}`;
 }
 
 export function succeeded(result: ProcessResult): boolean {
-  return result.exitCode === 0;
+  return result.exitCode === 0 && result.timedOutAfterMs === null;
 }
 
 export class TailBuffer {

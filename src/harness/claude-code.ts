@@ -80,6 +80,9 @@ export class ClaudeCodeHarness implements Harness {
 
 function interpret(result: ResultEvent | null, processResult: ProcessResult, stderr: string): HarnessResult {
   const exit = describeExit(processResult);
+  if (processResult.timedOutAfterMs !== null) {
+    return { ok: false, error: `claude ${exit}${formatStderr(stderr)}` };
+  }
   if (processResult.signal !== null) {
     return { ok: false, error: `claude was ${exit}${formatStderr(stderr)}` };
   }

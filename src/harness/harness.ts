@@ -22,6 +22,7 @@ export interface HarnessInvocation {
   env: NodeJS.ProcessEnv;
   logs: HarnessLogFiles;
   signal: AbortSignal;
+  timeoutMs: number;
   onSessionStarted: () => void;
 }
 

@@ -7,6 +7,7 @@ export interface ShellCommandInput {
   cwd: string;
   env: NodeJS.ProcessEnv;
   signal: AbortSignal;
+  timeoutMs: number;
   log: LogFile;
   tailBytes: number;
 }
@@ -30,6 +31,7 @@ export async function runLoggedShellCommand(input: ShellCommandInput): Promise<S
     cwd: input.cwd,
     env: input.env,
     signal: input.signal,
+    timeoutMs: input.timeoutMs,
     onStdout: capture,
     onStderr: capture,
   });

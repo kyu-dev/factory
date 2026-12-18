@@ -95,4 +95,12 @@ process.exit(1);
 
     await expect(pending).rejects.toBeInstanceOf(AbortedError);
   });
+
+  it("stops the process and fails when it runs past its timeout", async () => {
+    const fake = await createFakeBinary(`emit({ type: "system", subtype: "init", session_id: "s" }); setInterval(() => {}, 1000);`);
+
+    const result = await new ClaudeCodeHarness(fake.path).invoke(invocation(fake.directory, { timeoutMs: 200 }));
+
+    expect(result).toEqual({ ok: false, error: "claude timed out after 1s" });
+  });
 });

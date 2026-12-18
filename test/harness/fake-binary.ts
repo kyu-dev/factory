@@ -41,6 +41,7 @@ export function invocation(directory: string, overrides: Partial<HarnessInvocati
     env: { PATH: process.env["PATH"] ?? "" },
     logs: { events: join(directory, "events.jsonl"), stderr: join(directory, "stderr.log") },
     signal: new AbortController().signal,
+    timeoutMs: 60_000,
     onSessionStarted: () => undefined,
     ...overrides,
   };

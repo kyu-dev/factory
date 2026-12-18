@@ -15,6 +15,7 @@ import { runLoggedShellCommand } from "./shell.ts";
 import type { Workspace } from "./state.ts";
 
 const SETUP_TAIL_BYTES = 8 * 1024;
+const SETUP_COMMAND_TIMEOUT_MS = 60 * 60 * 1000;
 
 export async function planWorkspace(repository: string, run: RunPaths): Promise<Workspace> {
   return {
@@ -102,6 +103,7 @@ export async function runSetup(input: {
         cwd: input.cwd,
         env: input.env,
         signal: input.signal,
+        timeoutMs: SETUP_COMMAND_TIMEOUT_MS,
         log,
         tailBytes: SETUP_TAIL_BYTES,
       });

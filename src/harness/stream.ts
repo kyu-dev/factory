@@ -59,6 +59,7 @@ export async function runJsonStreamingHarness(input: {
       cwd: invocation.cwd,
       env: input.env,
       signal: invocation.signal,
+      timeoutMs: invocation.timeoutMs,
       input: invocation.prompt,
       onStdout: (chunk) => {
         eventsLog.write(chunk);
