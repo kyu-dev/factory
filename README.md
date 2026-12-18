@@ -89,7 +89,7 @@ flow:
 1. **Worktree.** `factory run "<task>"` creates the run `<run-id>` and a git worktree on branch `factory/<run-id>` from the current `HEAD` of the repository (uncommitted changes are not included). Every `.env*` file ignored by git is copied into it, at every depth, so monorepos keep their environment files. A file is copied only if it is also ignored in the worktree: a rule that exists only in an uncommitted `.gitignore` would otherwise let the factory commit the file, so such files are skipped and reported.
 2. **Setup.** The `setup` commands run in the worktree.
 3. **Flow.** Steps run in order. A step passes, fails (red gate, rejecting judge) or errors (the harness failed). Every agent is told where the worktree is, how to see the changes of the run, and where the project memory is: a task such as `"implement memory/spec.md"` points to `~/.factory/projects/<id>/memory/spec.md`.
-4. **Feedback.** When `on_fail` sends work back to an agent, the failure is injected into that agent's prompt: the tail of each failed gate command (with the path of the full log), or the findings of the judge. A retried agent receives its own error.
+4. **Feedback.** When `on_fail` sends work back to an agent, the failure is injected into that agent's prompt: the tail of each failed gate command (with the path of the full log), or the findings of the judge. A retried agent receives its own error, after the feedback it was given before.
 5. **Judges.** An agent with `verdict: true` must write `runs/<run-id>/<NNNN>-<step>/verdict.json`:
 
    ```json

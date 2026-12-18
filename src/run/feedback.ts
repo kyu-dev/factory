@@ -31,6 +31,10 @@ export function verdictFeedback(stepId: string, agent: string, findings: readonl
   return { source: stepId, kind: "verdict", body };
 }
 
+export function withPendingFeedback(pending: Feedback | null, next: Feedback): Feedback {
+  return pending === null ? next : { ...pending, body: `${pending.body.trimEnd()}\n\n${next.body}` };
+}
+
 export function errorFeedback(stepId: string, message: string): Feedback {
   return { source: stepId, kind: "error", body: `Step "${stepId}" ended with an error:\n${message}` };
 }

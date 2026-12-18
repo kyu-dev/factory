@@ -307,6 +307,32 @@ flow:
     expect(harness.calls[1]?.prompt).toContain('Step "coder" ended with an error:\nclaude-code failed: overloaded');
   });
 
+  it("keeps the pending feedback when it retries a harness error", async () => {
+    const fixture = await createFixture(
+      (repository) => `project: ${repository}
+agents:
+  coder: { harness: claude-code, prompt: code }
+flow:
+  - agent: coder
+    on_fail: retry
+  - gate: [test -f feature.txt]
+    on_fail: coder
+`,
+    );
+    const harness = new ScriptedHarness([
+      doNothing,
+      () => ({ ok: false, error: "overloaded" }),
+      writeInWorktree("feature.txt", "x"),
+    ]);
+
+    const state = await fixture.execute(harness);
+
+    expect(state.status).toBe("succeeded");
+    const retried = harness.calls[2]?.prompt ?? "";
+    expect(retried).toContain('Gate "gate" failed: 1 of 1 command(s) did not pass.');
+    expect(retried).toContain('Step "coder" ended with an error:\nclaude-code failed: overloaded');
+  });
+
   it("fails after max failures and grants a fresh budget on resume", async () => {
     const fixture = await createFixture(
       (repository) => `project: ${repository}

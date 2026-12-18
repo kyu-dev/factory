@@ -6,6 +6,7 @@ import type { HarnessRegistry } from "../harness/harness.ts";
 import { commitAll } from "../infra/git.ts";
 import { executionDirectory, type ProjectPaths, type RunPaths } from "../project/paths.ts";
 import type { RunEvent, RunEventListener } from "./events.ts";
+import { withPendingFeedback } from "./feedback.ts";
 import { checkpointCommitMessage } from "./identifiers.ts";
 import { RUN_ID_VARIABLE } from "./lifecycle.ts";
 import { RunLock } from "./lock.ts";
@@ -281,10 +282,11 @@ class RunExecutor {
       throw new FactoryError("INTERNAL", `Invalid failure target for step "${step.id}"`);
     }
     const failures = handled + 1;
+    const keepsPendingFeedback = decision.action === "retry" && outcome.kind === "errored";
     await this.store.update((state) => ({
       ...state,
       failures: { ...state.failures, [step.id]: failures },
-      feedback: outcome.feedback,
+      feedback: keepsPendingFeedback ? withPendingFeedback(state.feedback, outcome.feedback) : outcome.feedback,
       cursor: { index: target.index, stepId: target.id },
     }));
     await this.emit({
