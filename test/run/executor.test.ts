@@ -182,6 +182,11 @@ describe("executeRun", () => {
     expect([review, secondReview].map((call) => call?.resume)).toEqual([false, true]);
     expect(new Set(harness.calls.map((call) => call.sessionId)).size).toBe(2);
     expect(first?.env["FACTORY_RUN_ID"]).toBe(state.id);
+    const traceParents = harness.calls.map((call) => call.env["CC_LANGFUSE_TRACEPARENT"]?.split("-"));
+    expect(new Set(traceParents.map((parts) => parts?.[1])).size).toBe(1);
+    expect(new Set(traceParents.map((parts) => parts?.[2])).size).toBe(harness.calls.length);
+    expect(review?.env["CC_LANGFUSE_TRACE_TAGS"]).toBe("factory,reviewer");
+    expect(first?.env["LANGFUSE_PI_PARENT_SESSION_ID"]).toBe(state.id);
 
     const worktree = state.workspace!.path;
     expect(git(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(`factory/${state.id}`);

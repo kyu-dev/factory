@@ -15,6 +15,7 @@ import { appendRunEvent, readRunState, RunStateStore } from "./run-store.ts";
 import { isResumable, type AgentSession, type RunError, type RunState, type RunStatus, type Workspace } from "./state.ts";
 import { executeAgentStep } from "./steps/agent-step.ts";
 import { executeGateStep } from "./steps/gate-step.ts";
+import { traceEnvironment } from "./trace-context.ts";
 import type { StepOutcome } from "./steps/outcome.ts";
 import { assertWorkspaceExists, materializeWorkspace, planWorkspace, runSetup } from "./workspace.ts";
 
@@ -191,7 +192,7 @@ class RunExecutor {
     this.currentStepId = step.id;
     const outcome =
       step.kind === "agent"
-        ? await this.executeAgent(step, workspace, directory)
+        ? await this.executeAgent(step, workspace, directory, execution)
         : await executeGateStep({
             step,
             cwd: workspace.path,
@@ -205,7 +206,12 @@ class RunExecutor {
     return outcome;
   }
 
-  private async executeAgent(step: AgentStep, workspace: Workspace, directory: string): Promise<StepOutcome> {
+  private async executeAgent(
+    step: AgentStep,
+    workspace: Workspace,
+    directory: string,
+    execution: number,
+  ): Promise<StepOutcome> {
     const harness = this.context.harnesses.get(step.agent.harness);
     if (harness === undefined) {
       throw new FactoryError("HARNESS_UNAVAILABLE", `Harness "${step.agent.harness}" is not available`);
@@ -222,7 +228,7 @@ class RunExecutor {
       memoryDirectory: this.context.project.memory,
       directory,
       session,
-      env: this.childEnvironment(workspace),
+      env: { ...this.childEnvironment(workspace), ...traceEnvironment(this.context.run.id, execution, agentName) },
       signal: this.context.signal,
       onSessionStarted: () =>
         this.store.schedule((state) => ({
