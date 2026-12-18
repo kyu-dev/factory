@@ -4,7 +4,14 @@ export type StepOutcomeKind = "passed" | "rejected" | "errored";
 
 export type RunEvent =
   | { type: "run_started"; resumed: boolean; pid: number }
-  | { type: "workspace_ready"; path: string; branch: string; baseCommit: string; envFiles: string[] }
+  | {
+      type: "workspace_ready";
+      path: string;
+      branch: string;
+      baseCommit: string;
+      envFiles: string[];
+      skippedEnvFiles: string[];
+    }
   | { type: "setup_started"; commands: readonly string[] }
   | { type: "setup_finished"; ok: boolean; log: string }
   | { type: "step_started"; stepId: string; kind: "agent" | "gate"; execution: number; directory: string }

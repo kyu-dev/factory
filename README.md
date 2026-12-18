@@ -86,7 +86,7 @@ flow:
 
 ## How a run works
 
-1. **Worktree.** `factory run "<task>"` creates the run `<run-id>` and a git worktree on branch `factory/<run-id>` from the current `HEAD` of the repository (uncommitted changes are not included). Every `.env*` file ignored by git is copied into it, at every depth, so monorepos keep their environment files.
+1. **Worktree.** `factory run "<task>"` creates the run `<run-id>` and a git worktree on branch `factory/<run-id>` from the current `HEAD` of the repository (uncommitted changes are not included). Every `.env*` file ignored by git is copied into it, at every depth, so monorepos keep their environment files. A file is copied only if it is also ignored in the worktree: a rule that exists only in an uncommitted `.gitignore` would otherwise let the factory commit the file, so such files are skipped and reported.
 2. **Setup.** The `setup` commands run in the worktree.
 3. **Flow.** Steps run in order. A step passes, fails (red gate, rejecting judge) or errors (the harness failed).
 4. **Feedback.** When `on_fail` sends work back to an agent, the failure is injected into that agent's prompt: the tail of each failed gate command (with the path of the full log), or the findings of the judge. A retried agent receives its own error.

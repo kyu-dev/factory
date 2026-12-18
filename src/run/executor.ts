@@ -132,7 +132,8 @@ class RunExecutor {
       path: ready.path,
       branch: ready.branch,
       baseCommit: ready.baseCommit,
-      envFiles,
+      envFiles: envFiles.copied,
+      skippedEnvFiles: envFiles.skipped,
     });
     return ready;
   }

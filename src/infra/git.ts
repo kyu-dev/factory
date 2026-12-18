@@ -18,9 +18,11 @@ interface ExecFileFailure extends Error {
   stderr?: string;
 }
 
-async function runGit(cwd: string, args: readonly string[]): Promise<GitResult> {
+async function runGit(cwd: string, args: readonly string[], input = ""): Promise<GitResult> {
   try {
-    const { stdout, stderr } = await execFileAsync("git", args, { cwd, maxBuffer: MAX_GIT_OUTPUT_BYTES });
+    const execution = execFileAsync("git", args, { cwd, maxBuffer: MAX_GIT_OUTPUT_BYTES });
+    execution.child.stdin?.end(input);
+    const { stdout, stderr } = await execution;
     return { stdout, stderr, exitCode: 0 };
   } catch (error) {
     const failure = error as ExecFileFailure;
@@ -81,6 +83,20 @@ export async function addWorktree(
 export async function listIgnoredFilesOutsideIgnoredDirectories(repository: string): Promise<string[]> {
   const output = await git(repository, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"]);
   return output.split("\0").filter((entry) => entry !== "" && !entry.endsWith("/"));
+}
+
+export async function filterIgnoredPaths(cwd: string, paths: readonly string[]): Promise<string[]> {
+  if (paths.length === 0) {
+    return [];
+  }
+  const result = await runGit(cwd, ["check-ignore", "--stdin", "-z"], paths.map((path) => `${path}\0`).join(""));
+  if (result.exitCode === 1) {
+    return [];
+  }
+  if (result.exitCode !== 0) {
+    throw new FactoryError("GIT_FAILED", `git check-ignore failed in ${cwd}: ${result.stderr.trim()}`);
+  }
+  return result.stdout.split("\0").filter((path) => path !== "");
 }
 
 export async function commitAll(worktree: string, message: string): Promise<string | null> {

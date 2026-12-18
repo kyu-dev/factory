@@ -196,6 +196,7 @@ describe("executeRun", () => {
     expect(git(worktree, "ls-files", ".env", "apps/web/.env.local", "installed.marker")).toBe("");
     expect(fixture.events.find((event) => event.type === "workspace_ready")).toMatchObject({
       envFiles: [".env", "apps/web/.env.local"],
+      skippedEnvFiles: [],
     });
     expect(git(fixture.repository, "status", "--porcelain")).toBe("");
   });

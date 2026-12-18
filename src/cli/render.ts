@@ -8,8 +8,12 @@ export function renderEvent(event: RunEvent): string {
     case "run_started":
       return `${event.resumed ? "resuming" : "starting"} run (pid ${event.pid})`;
     case "workspace_ready": {
-      const envFiles = event.envFiles.length === 0 ? "" : `, copied ${event.envFiles.join(", ")}`;
-      return `worktree ready: ${event.path} on ${event.branch}${envFiles}`;
+      const copied = event.envFiles.length === 0 ? "" : `, copied ${event.envFiles.join(", ")}`;
+      const skipped =
+        event.skippedEnvFiles.length === 0
+          ? ""
+          : `\nnot copied, not ignored in the worktree so it could be committed: ${event.skippedEnvFiles.join(", ")}`;
+      return `worktree ready: ${event.path} on ${event.branch}${copied}${skipped}`;
     }
     case "setup_started":
       return `setup: ${event.commands.join(" && ")}`;

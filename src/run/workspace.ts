@@ -4,6 +4,7 @@ import { FactoryError } from "../errors.ts";
 import { pathExists } from "../infra/fs.ts";
 import {
   addWorktree,
+  filterIgnoredPaths,
   listIgnoredFilesOutsideIgnoredDirectories,
   listWorktreePaths,
   resolveCommit,
@@ -33,7 +34,12 @@ export async function assertWorkspaceExists(workspace: Workspace): Promise<void>
   }
 }
 
-export async function materializeWorkspace(repository: string, workspace: Workspace): Promise<string[]> {
+export interface EnvFiles {
+  copied: string[];
+  skipped: string[];
+}
+
+export async function materializeWorkspace(repository: string, workspace: Workspace): Promise<EnvFiles> {
   if (!(await isRegisteredWorktree(repository, workspace.path))) {
     if (await pathExists(workspace.path)) {
       throw new FactoryError(
@@ -65,16 +71,18 @@ async function canonicalPath(path: string): Promise<string> {
   }
 }
 
-async function copyIgnoredEnvFiles(repository: string, worktree: string): Promise<string[]> {
+async function copyIgnoredEnvFiles(repository: string, worktree: string): Promise<EnvFiles> {
   const envFiles = (await listIgnoredFilesOutsideIgnoredDirectories(repository)).filter((path) =>
     basename(path).startsWith(".env"),
   );
-  for (const relativePath of envFiles) {
+  const ignoredInWorktree = new Set(await filterIgnoredPaths(worktree, envFiles));
+  const copied = envFiles.filter((path) => ignoredInWorktree.has(path));
+  for (const relativePath of copied) {
     const destination = join(worktree, relativePath);
     await mkdir(dirname(destination), { recursive: true });
     await copyFile(join(repository, relativePath), destination);
   }
-  return envFiles;
+  return { copied, skipped: envFiles.filter((path) => !ignoredInWorktree.has(path)) };
 }
 
 export type SetupResult = { ok: true } | { ok: false; message: string };
