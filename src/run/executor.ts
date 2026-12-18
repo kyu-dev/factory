@@ -218,6 +218,7 @@ class RunExecutor {
       feedback: this.store.state.feedback,
       worktree: workspace.path,
       baseCommit: workspace.baseCommit,
+      memoryDirectory: this.context.project.memory,
       directory,
       session,
       env: this.childEnvironment(workspace),

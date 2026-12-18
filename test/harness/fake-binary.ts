@@ -37,7 +37,7 @@ export function invocation(directory: string, overrides: Partial<HarnessInvocati
     session: { id: "11111111-1111-4111-8111-111111111111", resume: false },
     model: null,
     extraArgs: [],
-    writableDirectories: [],
+    additionalDirectories: [],
     env: { PATH: process.env["PATH"] ?? "" },
     logs: { events: join(directory, "events.jsonl"), stderr: join(directory, "stderr.log") },
     signal: new AbortController().signal,

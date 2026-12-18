@@ -14,7 +14,7 @@ emit({ type: "result", subtype: "success", is_error: false, result: "all done", 
 describe("ClaudeCodeHarness", () => {
   it("builds the arguments of a new session and of a resumed one", () => {
     const harness = new ClaudeCodeHarness();
-    const base = invocation("/w", { model: "opus", writableDirectories: ["/runs/1"], extraArgs: ["--effort", "high"] });
+    const base = invocation("/w", { model: "opus", additionalDirectories: ["/runs/1"], extraArgs: ["--effort", "high"] });
 
     expect(harness.buildArguments(base)).toEqual([
       "--print",

@@ -61,7 +61,7 @@ function writeChanges(files: Record<string, string>, commitMessage?: string): Be
   return async (invocation) => {
     await writeFiles(invocation.cwd, files);
     if (commitMessage !== undefined) {
-      await writeFile(join(invocation.writableDirectories[0]!, "commit-message.txt"), commitMessage);
+      await writeFile(join(invocation.additionalDirectories[0]!, "commit-message.txt"), commitMessage);
     }
     return ok();
   };

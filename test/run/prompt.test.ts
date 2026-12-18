@@ -10,6 +10,7 @@ const common = {
   task: "Add a --verbose flag",
   worktree: "/w",
   baseCommit: "abc123",
+  memoryDirectory: "/home/.factory/projects/demo/memory",
   verdictPath: null,
   commitMessagePath: "/runs/1/commit-message.txt",
   feedback: null,
@@ -26,7 +27,8 @@ describe("buildAgentPrompt", () => {
         "## Factory rules",
         "",
         '- You are the "coder" agent of a software factory, working in an isolated git worktree: /w.',
-        "- All changes made during this run are visible with `git diff abc123`.",
+        "- The changes made during this run are `git diff abc123` plus the new files listed by `git status`.",
+        "- The project memory (specs, context, notes) is the directory /home/.factory/projects/demo/memory: a path like memory/spec.md in the task or in your instructions is a file of that directory.",
         "- Never commit, push, create branches or tags, stash, or rewrite git history: the factory commits the work itself.",
         "- Before you finish, write a commit message describing all uncommitted changes of the worktree to the file /runs/1/commit-message.txt: a subject line, then an optional body after a blank line. Follow the conventions of the repository (`git log`) unless your instructions say otherwise.",
         "",
@@ -58,6 +60,7 @@ describe("buildAgentPrompt", () => {
       commitMessagePath: null,
     });
 
+    expect(prompt).toContain("never modify a file of the worktree, report every problem as a finding instead");
     expect(prompt).toContain("The factory reads your verdict only from the file /runs/1/verdict.json");
     expect(prompt).toContain('"findings" must list every problem');
     expect(prompt).not.toContain("commit message");

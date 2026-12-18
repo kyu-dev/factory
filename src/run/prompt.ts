@@ -9,6 +9,7 @@ export interface AgentPromptInput {
   feedback: Feedback | null;
   worktree: string;
   baseCommit: string;
+  memoryDirectory: string;
   verdictPath: string | null;
   commitMessagePath: string | null;
 }
@@ -40,7 +41,8 @@ export function buildVerdictRepairPrompt(verdictPath: string, problem: string): 
 function factoryRules(input: AgentPromptInput): string {
   const rules = [
     `You are the "${input.agent.name}" agent of a software factory, working in an isolated git worktree: ${input.worktree}.`,
-    `All changes made during this run are visible with \`git diff ${input.baseCommit}\`.`,
+    `The changes made during this run are \`git diff ${input.baseCommit}\` plus the new files listed by \`git status\`.`,
+    `The project memory (specs, context, notes) is the directory ${input.memoryDirectory}: a path like memory/spec.md in the task or in your instructions is a file of that directory.`,
     "Never commit, push, create branches or tags, stash, or rewrite git history: the factory commits the work itself.",
   ];
   if (input.commitMessagePath !== null) {
@@ -50,6 +52,7 @@ function factoryRules(input: AgentPromptInput): string {
   }
   if (input.verdictPath !== null) {
     rules.push(
+      "You judge the work, you do not change it: never modify a file of the worktree, report every problem as a finding instead.",
       `The factory reads your verdict only from the file ${input.verdictPath}, not from your messages. Write it there as JSON before you finish, for example: ${VERDICT_EXAMPLE}`,
       VERDICT_RULES,
     );

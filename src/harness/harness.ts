@@ -18,7 +18,7 @@ export interface HarnessInvocation {
   session: HarnessSession;
   model: string | null;
   extraArgs: readonly string[];
-  writableDirectories: readonly string[];
+  additionalDirectories: readonly string[];
   env: NodeJS.ProcessEnv;
   logs: HarnessLogFiles;
   signal: AbortSignal;

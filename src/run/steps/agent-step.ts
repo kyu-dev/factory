@@ -16,6 +16,7 @@ export interface AgentStepInput {
   feedback: Feedback | null;
   worktree: string;
   baseCommit: string;
+  memoryDirectory: string;
   directory: string;
   session: AgentSession;
   env: NodeJS.ProcessEnv;
@@ -26,7 +27,10 @@ export interface AgentStepInput {
 
 export async function executeAgentStep(input: AgentStepInput): Promise<StepOutcome> {
   const { step, directory } = input;
-  await mkdir(directory, { recursive: true });
+  const additionalDirectories = [directory, input.memoryDirectory];
+  for (const additionalDirectory of additionalDirectories) {
+    await mkdir(additionalDirectory, { recursive: true });
+  }
   const verdictPath = step.agent.verdict ? join(directory, "verdict.json") : null;
   const commitMessagePath = step.agent.verdict ? null : join(directory, "commit-message.txt");
   if (verdictPath !== null) {
@@ -42,7 +46,7 @@ export async function executeAgentStep(input: AgentStepInput): Promise<StepOutco
       session: { id: input.session.id, resume: sessionStarted },
       model: step.agent.model,
       extraArgs: step.agent.args,
-      writableDirectories: [directory],
+      additionalDirectories,
       env: verdictPath === null ? input.env : { ...input.env, FACTORY_VERDICT_PATH: verdictPath },
       logs: { events: join(directory, `${name}.events.jsonl`), stderr: join(directory, `${name}.stderr.log`) },
       signal: input.signal,
@@ -65,6 +69,7 @@ export async function executeAgentStep(input: AgentStepInput): Promise<StepOutco
     feedback: input.feedback,
     worktree: input.worktree,
     baseCommit: input.baseCommit,
+    memoryDirectory: input.memoryDirectory,
     verdictPath,
     commitMessagePath,
   });

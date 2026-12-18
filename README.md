@@ -88,7 +88,7 @@ flow:
 
 1. **Worktree.** `factory run "<task>"` creates the run `<run-id>` and a git worktree on branch `factory/<run-id>` from the current `HEAD` of the repository (uncommitted changes are not included). Every `.env*` file ignored by git is copied into it, at every depth, so monorepos keep their environment files. A file is copied only if it is also ignored in the worktree: a rule that exists only in an uncommitted `.gitignore` would otherwise let the factory commit the file, so such files are skipped and reported.
 2. **Setup.** The `setup` commands run in the worktree.
-3. **Flow.** Steps run in order. A step passes, fails (red gate, rejecting judge) or errors (the harness failed).
+3. **Flow.** Steps run in order. A step passes, fails (red gate, rejecting judge) or errors (the harness failed). Every agent is told where the worktree is, how to see the changes of the run, and where the project memory is: a task such as `"implement memory/spec.md"` points to `~/.factory/projects/<id>/memory/spec.md`.
 4. **Feedback.** When `on_fail` sends work back to an agent, the failure is injected into that agent's prompt: the tail of each failed gate command (with the path of the full log), or the findings of the judge. A retried agent receives its own error.
 5. **Judges.** An agent with `verdict: true` must write `runs/<run-id>/<NNNN>-<step>/verdict.json`:
 
@@ -96,7 +96,7 @@ flow:
    { "pass": false, "findings": [{ "file": "src/x.ts", "line": 12, "issue": "..." }] }
    ```
 
-   The factory gives the path in the prompt (and in `FACTORY_VERDICT_PATH`). A missing or invalid file gets one repair request with the validation error; if it is still invalid, the step errors. `pass: false` requires at least one finding.
+   The factory gives the path in the prompt (and in `FACTORY_VERDICT_PATH`). Judges are told never to modify the worktree and to report every problem as a finding. A missing or invalid file gets one repair request with the validation error; if it is still invalid, the step errors. `pass: false` requires at least one finding.
 6. **Errors.** Harness errors (crash, API error, exhausted credits) are retried when `on_fail: retry`; they are never sent to another agent, so a judge that crashes stops the run instead of bouncing work back to the coder.
 7. **Commits.** Agents are told never to commit. The factory commits all changes each time a gate passes. The message comes from the agents: every agent except judges is asked to write one describing all uncommitted changes, following the conventions of the repository, to `runs/<run-id>/<NNNN>-<step>/commit-message.txt`. The last one written since the previous gate is used; without one, the subject is `factory: checkpoint`. The factory adds `Factory-Run` and `Factory-Step` trailers. Repository hooks are skipped: gates are the checks.
 8. **Sessions.** Each agent keeps one harness session for the whole run: a coder sent back by a gate or a judge resumes its own context. Judges have their own sessions. A new run starts new sessions.

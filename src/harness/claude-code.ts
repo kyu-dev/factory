@@ -70,7 +70,7 @@ export class ClaudeCodeHarness implements Harness {
     if (invocation.model !== null) {
       args.push("--model", invocation.model);
     }
-    for (const directory of invocation.writableDirectories) {
+    for (const directory of invocation.additionalDirectories) {
       args.push("--add-dir", directory);
     }
     args.push(...invocation.extraArgs);
