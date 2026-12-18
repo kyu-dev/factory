@@ -1,7 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { FactoryError, isNodeError } from "../../errors.ts";
+import { FactoryError } from "../../errors.ts";
 import type { Factory } from "../../factory/factory.ts";
 import { loadFactory } from "../../factory/load.ts";
+import { signalProcess } from "../../infra/process.ts";
 import { runPaths } from "../../project/paths.ts";
 import { listProjects, resolveProject } from "../../project/projects.ts";
 import { detailRun } from "../../run/details.ts";
@@ -24,6 +25,7 @@ import { launchDetached, runInForeground } from "../launch.ts";
 import { renderRunList, renderRunSummary } from "../render.ts";
 
 const STOP_POLL_INTERVAL_MS = 200;
+
 
 export interface RunCommandOptions {
   project?: string;
@@ -135,13 +137,7 @@ export async function stopCommand(context: CommandContext, runId: string, option
   if (owner === null) {
     throw new FactoryError("RUN_NOT_RUNNING", `Run ${runId} is not running`);
   }
-  try {
-    process.kill(owner.pid, "SIGTERM");
-  } catch (error) {
-    if (!isNodeError(error, "ESRCH")) {
-      throw error;
-    }
-  }
+  signalProcess(owner.pid, "SIGTERM");
   const deadline = Date.now() + options.timeout * 1000;
   while ((await readLiveLockOwner(location.run)) !== null) {
     if (Date.now() >= deadline) {

@@ -1,8 +1,8 @@
-import { readFile, realpath } from "node:fs/promises";
-import { FactoryError, isNodeError } from "../errors.ts";
+import { realpath } from "node:fs/promises";
+import { FactoryError } from "../errors.ts";
 import type { HarnessRegistry } from "../harness/harness.ts";
 import { findExecutable } from "../infra/executables.ts";
-import { isDirectory } from "../infra/fs.ts";
+import { isDirectory, readTextIfExists } from "../infra/fs.ts";
 import { findRepositoryRoot } from "../infra/git.ts";
 import type { Factory } from "./factory.ts";
 import { formatIssue, parseFactory, type ConfigIssue, type FactoryParseResult } from "./parse.ts";
@@ -40,14 +40,11 @@ export async function loadFactory(path: string, harnesses: HarnessRegistry, env:
 }
 
 async function readFactorySource(path: string): Promise<string> {
-  try {
-    return await readFile(path, "utf8");
-  } catch (error) {
-    if (isNodeError(error, "ENOENT")) {
-      throw new FactoryError("PROJECT_NOT_FOUND", `No factory file at ${path}`);
-    }
-    throw error;
+  const source = await readTextIfExists(path);
+  if (source === null) {
+    throw new FactoryError("PROJECT_NOT_FOUND", `No factory file at ${path}`);
   }
+  return source;
 }
 
 async function checkEnvironment(

@@ -10,6 +10,7 @@ const execFileAsync = promisify(execFile);
 
 const KILL_GRACE_PERIOD_MS = 5_000;
 
+
 export interface ProcessSpec {
   command: string;
   args: readonly string[];
@@ -91,11 +92,14 @@ export function runProcess(spec: ProcessSpec): Promise<ProcessResult> {
 }
 
 function signalProcessGroup(pid: number | undefined, signal: NodeJS.Signals): void {
-  if (pid === undefined) {
-    return;
+  if (pid !== undefined) {
+    signalProcess(-pid, signal);
   }
+}
+
+export function signalProcess(pid: number, signal: NodeJS.Signals): void {
   try {
-    process.kill(-pid, signal);
+    process.kill(pid, signal);
   } catch (error) {
     if (!isNodeError(error, "ESRCH")) {
       throw error;

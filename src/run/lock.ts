@@ -3,13 +3,14 @@ import { link, open, rm, stat, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { FactoryError, isNodeError } from "../errors.ts";
-import { readTextIfExists } from "../infra/fs.ts";
+import { orIfMissing, parseJsonOrUndefined, readTextIfExists } from "../infra/fs.ts";
 import { processStartTime } from "../infra/process.ts";
 
 const ACQUIRE_ATTEMPTS = 5;
 const GUARD_WAIT_MS = 50;
 const GUARD_ATTEMPTS = 100;
 const STALE_GUARD_AGE_MS = 30_000;
+
 
 const lockOwnerSchema = z.object({
   pid: z.int().positive(),
@@ -101,12 +102,7 @@ async function createExclusively(path: string, content: string): Promise<boolean
 }
 
 function parseOwner(content: string): LockOwner | null {
-  try {
-    const result = lockOwnerSchema.safeParse(JSON.parse(content));
-    return result.success ? result.data : null;
-  } catch {
-    return null;
-  }
+  return lockOwnerSchema.safeParse(parseJsonOrUndefined(content)).data ?? null;
 }
 
 async function isOwnerAlive(owner: LockOwner): Promise<boolean> {
@@ -158,12 +154,6 @@ async function acquireGuard(path: string): Promise<void> {
 }
 
 async function isStaleGuard(path: string): Promise<boolean> {
-  try {
-    return Date.now() - (await stat(path)).mtimeMs > STALE_GUARD_AGE_MS;
-  } catch (error) {
-    if (isNodeError(error, "ENOENT")) {
-      return false;
-    }
-    throw error;
-  }
+  const info = await orIfMissing(stat(path), null);
+  return info !== null && Date.now() - info.mtimeMs > STALE_GUARD_AGE_MS;
 }

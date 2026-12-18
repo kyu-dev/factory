@@ -388,8 +388,7 @@ function resolveFailurePolicy(
     return undefined;
   }
 
-  const targetIndex = findLastIndex(
-    rawSteps,
+  const targetIndex = rawSteps.findLastIndex(
     (candidate, candidateIndex) =>
       candidateIndex <= index && candidate?.kind === "agent" && candidate.agent === raw.on_fail,
   );
@@ -434,7 +433,7 @@ function reportWarnings(
     }
   }
 
-  const lastGate = findLastIndex(flow, (step) => step.kind === "gate");
+  const lastGate = flow.findLastIndex((step) => step.kind === "gate");
   if (lastGate === -1) {
     issues.warning(["flow"], "has no gate: the factory commits only when a gate passes, so nothing will be committed");
     return;
@@ -489,15 +488,6 @@ function editDistance(left: string, right: string): number {
     previous = current;
   }
   return previous[right.length]!;
-}
-
-function findLastIndex<T>(items: readonly T[], predicate: (item: T, index: number) => boolean): number {
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    if (predicate(items[index]!, index)) {
-      return index;
-    }
-  }
-  return -1;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

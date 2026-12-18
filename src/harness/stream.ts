@@ -1,9 +1,11 @@
 import { StringDecoder } from "node:string_decoder";
 import { FactoryError, isNodeError } from "../errors.ts";
+import { parseJsonOrUndefined } from "../infra/fs.ts";
 import { LogFile, runProcess, TailBuffer, type ProcessResult } from "../infra/process.ts";
 import type { HarnessInvocation } from "./harness.ts";
 
 const STDERR_TAIL_BYTES = 8 * 1024;
+
 
 export class JsonLineSplitter {
   private readonly decoder = new StringDecoder("utf8");
@@ -45,7 +47,7 @@ export async function runJsonStreamingHarness(input: {
   const splitter = new JsonLineSplitter();
   const dispatch = (lines: string[]) => {
     for (const line of lines) {
-      const event = parseJson(line);
+      const event = parseJsonOrUndefined(line);
       if (event !== undefined) {
         input.onEvent(event);
       }
@@ -79,13 +81,5 @@ export async function runJsonStreamingHarness(input: {
     throw error;
   } finally {
     await Promise.all([eventsLog.close(), stderrLog.close()]);
-  }
-}
-
-function parseJson(line: string): unknown {
-  try {
-    return JSON.parse(line) as unknown;
-  } catch {
-    return undefined;
   }
 }

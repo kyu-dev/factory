@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { pathExists, readTextIfExists } from "../infra/fs.ts";
+import { parseJsonOrUndefined, pathExists, readTextIfExists } from "../infra/fs.ts";
 
 export interface Tooling {
   setup: string[];
@@ -76,13 +76,7 @@ async function javascriptGates(repository: string, packageManager: string): Prom
   if (source === null) {
     return [];
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(source);
-  } catch {
-    return [];
-  }
-  const scripts = packageJsonSchema.safeParse(parsed).data?.scripts ?? {};
+  const scripts = packageJsonSchema.safeParse(parseJsonOrUndefined(source)).data?.scripts ?? {};
   return GATE_SCRIPTS.filter((name) => {
     const script = scripts[name];
     return script !== undefined && !(name === "test" && NPM_PLACEHOLDER_TEST.test(script));
