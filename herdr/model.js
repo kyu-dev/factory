@@ -1,44 +1,14 @@
 /**
- * @typedef {"queued" | "running" | "succeeded" | "failed" | "interrupted" | "abandoned"} RunStatus
+ * @typedef {import("../src/run/state.ts").RunStatus} RunStatus
+ * @typedef {import("../src/run/summary.ts").RunListItem} RunListItem
+ * @typedef {import("../src/run/details.ts").RunDetails} CliRunDetails
+ * @typedef {Pick<RunListItem, "id" | "project" | "task" | "status" | "step" | "createdAt" | "updatedAt" | "finishedAt" | "failures" | "error" | "branch" | "checkpoints"> & { paths: Pick<RunListItem["paths"], "run"> }} Run
+ * @typedef {Pick<import("../src/run/details.ts").FlowStepDetails, "id" | "kind" | "agent" | "commands" | "onFail">} FlowStep
+ * @typedef {Pick<import("../src/run/details.ts").ExecutionDetails, "stepId" | "startedAt" | "finishedAt" | "outcome" | "directory">} Execution
+ * @typedef {Run & { flow: FlowStep[] | null, setup: CliRunDetails["setup"], executions: Execution[] }} RunDetails
  * @typedef {"working" | "blocked" | "done" | "idle"} StatusColor
  * @typedef {"pending" | "running" | "passed" | "rejected" | "errored"} NodeState
  * @typedef {"resume" | "stop" | "abandon"} RunAction
- *
- * @typedef {object} Run
- * @property {string} id
- * @property {string} project
- * @property {string} task
- * @property {RunStatus} status
- * @property {string | null} step
- * @property {string} createdAt
- * @property {string} updatedAt
- * @property {string | null} finishedAt
- * @property {Record<string, number>} failures
- * @property {{ message: string } | null} error
- * @property {string | null} branch
- * @property {{ commit: string }[]} checkpoints
- * @property {{ run: string }} paths
- *
- * @typedef {object} FlowStep
- * @property {string} id
- * @property {"agent" | "gate"} kind
- * @property {string | null} agent
- * @property {readonly string[] | null} commands
- * @property {{ action: "retry" | "goto", target: string, max: number } | null} onFail
- *
- * @typedef {object} Execution
- * @property {string} stepId
- * @property {string} startedAt
- * @property {string | null} finishedAt
- * @property {"passed" | "rejected" | "errored" | null} outcome
- * @property {string} directory
- *
- * @typedef {object} RunDetailsFields
- * @property {FlowStep[] | null} flow
- * @property {{ startedAt: string, finishedAt: string | null, ok: boolean | null } | null} setup
- * @property {Execution[]} executions
- *
- * @typedef {Run & RunDetailsFields} RunDetails
  *
  * @typedef {object} FlowNode
  * @property {string} id
