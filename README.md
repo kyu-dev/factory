@@ -175,7 +175,7 @@ The mod only uses the CLI (`factory runs --all --json`, `factory status <run-id>
 ln -s <repository>/herdr ~/.config/herdr-app/mods/factory
 ```
 
-Herdr docks it on the right the first time it sees it; the command palette entry "Factory runs" opens it too.
+Herdr docks it on the right the first time it sees it; the command palette entry "Factory runs" opens it too. A layout that shows its side panels from buttons can add the mod as one more panel, with `mods/factory/icon.svg` as the button icon.
 
 ## Development
 

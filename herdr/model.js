@@ -75,19 +75,17 @@ const RUN_FILES = ["state.json", "events.jsonl", "lock"];
  * @returns {{ value: any } | { error: string }}
  */
 export function readCliResult(result) {
-  if (result.stdout.trim() === "") {
-    return { error: result.stderr.trim().split("\n")[0] || `factory exited with code ${result.code}` };
-  }
   let value;
   try {
     value = JSON.parse(result.stdout);
   } catch {
-    return { error: "factory returned invalid JSON" };
+    value = undefined;
   }
-  if (typeof value?.error?.message === "string") {
-    return { error: value.error.message };
+  if (result.code !== 0) {
+    if (typeof value?.error?.message === "string") return { error: value.error.message };
+    return { error: result.stderr.trim().split("\n")[0] || `factory exited with code ${result.code}` };
   }
-  return { value };
+  return value === undefined ? { error: "factory returned invalid JSON" } : { value };
 }
 
 /**

@@ -257,6 +257,13 @@ describe("readCliResult", () => {
     expect(readCliResult({ code: 0, stdout: '{ "runs": [] }', stderr: "" })).toEqual({ value: { runs: [] } });
   });
 
+  it("keeps the error of a failed run as data when the CLI succeeds", () => {
+    const status = '{ "id": "r1", "status": "failed", "error": { "message": "step failed", "stepId": "gate" } }';
+    expect(readCliResult({ code: 0, stdout: status, stderr: "" })).toEqual({
+      value: { id: "r1", status: "failed", error: { message: "step failed", stepId: "gate" } },
+    });
+  });
+
   it("reports the error of the CLI, invalid JSON and silent failures in one line", () => {
     const error = '{ "error": { "code": "RUN_NOT_FOUND", "message": "Run x not found" } }';
     expect(readCliResult({ code: 4, stdout: error, stderr: "" })).toEqual({ error: "Run x not found" });
