@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
-import { hostname } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readLiveLockOwner, RunLock } from "../../src/run/lock.ts";
@@ -17,7 +16,7 @@ function deadPid(): number {
 }
 
 async function writeOwner(path: string, owner: Record<string, unknown>): Promise<void> {
-  await writeFile(path, JSON.stringify({ hostname: hostname(), token: "t", acquiredAt: "2026-01-01T00:00:00.000Z", ...owner }));
+  await writeFile(path, JSON.stringify({ token: "t", acquiredAt: "2026-01-01T00:00:00.000Z", ...owner }));
 }
 
 describe("RunLock", () => {
@@ -41,6 +40,14 @@ describe("RunLock", () => {
     const lock = await RunLock.acquire(files);
     expect(lock.owner.pid).toBe(process.pid);
     await lock.release();
+  });
+
+  it("takes over a dead lock written under another host name", async () => {
+    const files = lockFiles();
+    await writeOwner(files.lock, { pid: deadPid(), processStartedAt: null, hostname: "laptop.other-network" });
+
+    expect(await readLiveLockOwner(files)).toBeNull();
+    await (await RunLock.acquire(files)).release();
   });
 
   it("takes over a lock whose pid was reused by another process", async () => {

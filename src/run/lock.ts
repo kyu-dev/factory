@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { link, open, rm, stat, writeFile } from "node:fs/promises";
-import { hostname } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { z } from "zod";
@@ -18,7 +17,6 @@ const STALE_GUARD_AGE_MS = 30_000;
 const lockOwnerSchema = z.object({
   pid: z.int().positive(),
   processStartedAt: z.string().nullable(),
-  hostname: z.string(),
   token: z.string(),
   acquiredAt: z.string(),
 });
@@ -84,7 +82,6 @@ async function currentProcessOwner(): Promise<LockOwner> {
   return {
     pid: process.pid,
     processStartedAt: await processStartTime(process.pid),
-    hostname: hostname(),
     token: randomUUID(),
     acquiredAt: new Date().toISOString(),
   };
@@ -116,9 +113,6 @@ function parseOwner(content: string): LockOwner | null {
 }
 
 async function isOwnerAlive(owner: LockOwner): Promise<boolean> {
-  if (owner.hostname !== hostname()) {
-    return true;
-  }
   try {
     process.kill(owner.pid, 0);
   } catch (error) {
