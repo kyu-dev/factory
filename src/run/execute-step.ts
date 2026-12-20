@@ -4,11 +4,11 @@ import type { Harness } from "../harness/harness.js";
 import { PiHarness } from "../harness/pi.js";
 import type { FactoryConfig, HarnessName } from "../project/config.js";
 import { iterationDirectory, type ProjectPaths, type RunPaths } from "../project/paths.js";
-import type { AgentRun } from "../steps/agent.js";
-import { commitMessageFile, runCoder } from "../steps/coder.js";
+import { Agent } from "../steps/agent/agent.js";
+import { commitMessageFile, runCoder } from "../steps/agent/coder.js";
+import { runReviewer } from "../steps/agent/reviewer.js";
 import { commit } from "../steps/commit.js";
 import { runGates } from "../steps/gate.js";
-import { runReviewer } from "../steps/reviewer.js";
 import { runSetup } from "../steps/setup.js";
 import type { AgentName, RunStore } from "./state.js";
 import type { StepOutcome } from "./transitions.js";
@@ -41,7 +41,7 @@ export async function executeStep(context: RunContext): Promise<StepOutcome> {
       return { kind: "setupDone", baseCommit: setup.baseCommit };
     }
     case "coder": {
-      const coding = await runCoder(agentRun(context, "coder", directory), feedback);
+      const coding = await runCoder(createAgent(context, "coder", directory), feedback);
       return coding.ok ? { kind: "coded" } : { kind: "failed", error: `coder: ${coding.error}` };
     }
     case "gates": {
@@ -55,7 +55,7 @@ export async function executeStep(context: RunContext): Promise<StepOutcome> {
         commit: await commit(paths.worktree, commitMessageFile(directory)),
       };
     case "reviewer": {
-      const review = await runReviewer(agentRun(context, "reviewer", directory));
+      const review = await runReviewer(createAgent(context, "reviewer", directory));
       if (review.kind === "error") return { kind: "failed", error: `reviewer: ${review.error}` };
       return review.kind === "accepted"
         ? { kind: "accepted" }
@@ -64,11 +64,11 @@ export async function executeStep(context: RunContext): Promise<StepOutcome> {
   }
 }
 
-function agentRun(context: RunContext, agent: AgentName, directory: string): AgentRun {
+function createAgent(context: RunContext, agent: AgentName, directory: string): Agent {
   const { config, paths, project, store, signal } = context;
   const { baseCommit, task, sessions } = store.state;
   if (baseCommit === null) throw new Error("The run has no base commit: setup did not finish");
-  return {
+  return new Agent({
     harness: harnesses[config[agent].harness],
     model: config[agent].model,
     task,
@@ -80,5 +80,5 @@ function agentRun(context: RunContext, agent: AgentName, directory: string): Age
     isSessionStarted: () => store.state.sessions[agent].started,
     onSessionStarted: () => void store.markSessionStarted(agent),
     signal,
-  };
+  });
 }
