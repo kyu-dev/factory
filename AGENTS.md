@@ -15,7 +15,7 @@
 
 ## Architecture & Invariants
 
-- Strict one-way layers: `cli -> run -> steps -> harness | project | infra` (`src/cli.ts` is `cli`, `src/loop.ts` is `run`). Never invert or bypass them.
+- Strict one-way layers: `cli -> run -> steps -> harness | project | infra` (`src/cli.ts` is `cli`, `src/loop.ts` and `src/run/` are `run`). Never invert or bypass them.
 - Keep decision logic (state transitions, retry/iteration rules, feedback building) pure and separate from IO so it tests without spawning processes.
 - Verify observed facts, never LLM claims: check real exit codes, validate `factory.json` / `state.json` / `verdict.json` with `zod`, and enforce reviewer read-only via `git status --porcelain` before and after the step.
 - Persist state atomically on disk (write temp file + rename) so `factory resume` recovers cleanly after a crash.
