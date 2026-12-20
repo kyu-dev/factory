@@ -12,6 +12,7 @@
 
 - `pnpm run check` is the single source of truth: lint, format, typecheck, tests, and build. Do not claim work is done unless it exits 0.
 - Run `pnpm build` before exercising the global CLI binary.
+- The herdr panel lives in `herdr/` (linked as `~/.config/herdr-app/mods/factory`). It reads only `factory runs --all --json`, typed by `RunView`. After a change, `herdr-app check ~/.config/herdr-app/mods/factory` must pass.
 
 ## Architecture & Invariants
 
