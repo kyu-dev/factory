@@ -1,10 +1,12 @@
 import { parseArgs } from "node:util";
 import { prepareRun, resumeRun, startRun } from "../loop.js";
+import { loadFactoryConfig, updateFactoryConfig } from "../project/config.js";
 import { DEFAULT_FACTORY_HOME, type ProjectPaths } from "../project/paths.js";
 import { findRunProject, initProject, listProjects, resolveProject } from "../project/projects.js";
 import { listRuns, type RunState, readRun } from "../run/state.js";
 import { launchInBackground, runUntilShutdown, stopRun } from "./background.js";
-import { print, renderRun, renderRunList } from "./render.js";
+import { describeProject } from "./project-view.js";
+import { print, renderConfig, renderProjects, renderRun, renderRunList } from "./render.js";
 import { describeRun, listRunViews } from "./run-view.js";
 
 const USAGE = `Usage: factory <command> [options]
@@ -16,12 +18,16 @@ Commands:
   status [run-id]            show a run (default: the latest run of the project)
   runs [--all]               list the runs of the project, or of every project
   stop <run-id>              interrupt a running run; it can be resumed later
+  projects                   list every project with its factory.json
+  config [--set <json>]      show the project's factory.json, or change it,
+                             e.g. --set '{"coder":{"harness":"pi"},"maxIterations":4}'
 
 Options:
   --project <id>  project id (default: the project of the current repository)
   --id <id>       project id to create with init (default: the repository name)
   --detach        run in the background and return immediately
   --all           with runs: list the runs of every project
+  --set <json>    with config: the settings to replace (gates, coder, reviewer, maxIterations)
   --json          print one JSON document on stdout
 `;
 
@@ -42,6 +48,7 @@ interface Flags {
   all: boolean;
   project: string | undefined;
   id: string | undefined;
+  set: string | undefined;
 }
 
 export async function main(args: readonly string[], entryPoint: string): Promise<number> {
@@ -70,6 +77,7 @@ function parseCommandLine(args: readonly string[]): Omit<CommandLine, "entryPoin
     all: values.all ?? false,
     project: values.project,
     id: values.id,
+    set: values.set,
   };
   return { command, operands, flags };
 }
@@ -84,6 +92,7 @@ function parseOptions(args: readonly string[]) {
       all: { type: "boolean" },
       project: { type: "string" },
       id: { type: "string" },
+      set: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -146,6 +155,26 @@ async function dispatch({ command, operands, flags, entryPoint }: CommandLine): 
       print(flags.json, await describeRun(project, await stopRun(project, runId)), renderRun);
       return ExitCode.success;
     }
+    case "projects": {
+      const projects = await Promise.all(
+        (await listProjects(DEFAULT_FACTORY_HOME)).map(describeProject),
+      );
+      print(flags.json, { projects }, () => renderProjects(projects));
+      return ExitCode.success;
+    }
+    case "config": {
+      const project = await resolveProject(DEFAULT_FACTORY_HOME, selection);
+      const config =
+        flags.set === undefined
+          ? await loadFactoryConfig(project)
+          : await updateFactoryConfig(project, parseJsonOption("--set", flags.set));
+      print(
+        flags.json,
+        { project: project.id, file: project.config, config, error: null },
+        renderConfig,
+      );
+      return ExitCode.success;
+    }
     case undefined:
       process.stdout.write(USAGE);
       return ExitCode.success;
@@ -158,6 +187,14 @@ function requireOperand(operands: readonly string[], name: string): string {
   const [value] = operands;
   if (value === undefined || value.trim() === "") throw new UsageError(`Missing ${name}`);
   return value;
+}
+
+function parseJsonOption(name: string, value: string): unknown {
+  try {
+    return JSON.parse(value);
+  } catch {
+    throw new UsageError(`${name} must be a JSON object`);
+  }
 }
 
 function runProject(runId: string, flags: Flags): Promise<ProjectPaths> {

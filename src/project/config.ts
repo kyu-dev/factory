@@ -1,6 +1,6 @@
 import path from "node:path";
 import { z } from "zod";
-import { readJsonFile } from "../infra/fs.js";
+import { readJsonFile, writeJsonAtomic } from "../infra/fs.js";
 import type { ProjectPaths } from "./paths.js";
 
 export const DEFAULT_MAX_ITERATIONS = 3;
@@ -18,9 +18,27 @@ export const factoryConfigSchema = z.strictObject({
   maxIterations: z.int().positive().default(DEFAULT_MAX_ITERATIONS),
 });
 
+const configChangeSchema = factoryConfigSchema.omit({ project: true }).partial();
+
 export type FactoryConfig = z.output<typeof factoryConfigSchema>;
 export type HarnessName = FactoryConfig["coder"]["harness"];
 
 export function loadFactoryConfig(project: ProjectPaths): Promise<FactoryConfig> {
   return readJsonFile(project.config, factoryConfigSchema);
+}
+
+export async function updateFactoryConfig(
+  project: ProjectPaths,
+  change: unknown,
+): Promise<FactoryConfig> {
+  const parsedChange = configChangeSchema.safeParse(change);
+  if (!parsedChange.success) {
+    throw new Error(`Invalid config change:\n${z.prettifyError(parsedChange.error)}`);
+  }
+  const config = factoryConfigSchema.parse({
+    ...(await loadFactoryConfig(project)),
+    ...parsedChange.data,
+  });
+  await writeJsonAtomic(project.config, config);
+  return config;
 }

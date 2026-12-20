@@ -1,4 +1,6 @@
+import type { FactoryConfig } from "../project/config.js";
 import type { RunState } from "../run/state.js";
+import type { ProjectView } from "./project-view.js";
 import type { RunView } from "./run-view.js";
 
 export function print<T>(json: boolean, data: T, render: (data: T) => string) {
@@ -36,6 +38,29 @@ export function renderRunList(runs: readonly RunView[]): string {
       ].join("  "),
     )
     .join("\n");
+}
+
+export function renderConfig(view: ProjectView): string {
+  if (view.config === null) return `${view.project}  ${view.file}\n  invalid: ${view.error}`;
+  const { config } = view;
+  const agent = (step: FactoryConfig["coder"]) =>
+    `${step.harness}${step.model ? ` (${step.model})` : ""}`;
+  const gates =
+    config.gates.length === 0 ? ["  (none)"] : config.gates.map((gate) => `  - ${gate}`);
+  return [
+    `${view.project}  ${view.file}`,
+    `repository: ${config.project}`,
+    `coder: ${agent(config.coder)}`,
+    `reviewer: ${agent(config.reviewer)}`,
+    `max iterations: ${config.maxIterations}`,
+    "gates:",
+    ...gates,
+  ].join("\n");
+}
+
+export function renderProjects(projects: readonly ProjectView[]): string {
+  if (projects.length === 0) return "No projects yet: run `factory init` in a repository.";
+  return projects.map(renderConfig).join("\n\n");
 }
 
 export function renderProgress(state: RunState): string {
