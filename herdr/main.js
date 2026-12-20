@@ -24,6 +24,8 @@ import {
 const POLL_MS = 3000;
 const STOP_TIMEOUT_MS = 60000;
 const CHROME = "mods/workspace-chrome";
+const NODE_WIDTH = 56;
+const FLOW_MIN_WIDTH = 5 * NODE_WIDTH + 4 * 12 + 24;
 
 const HARNESS_PROGRAMS = { "claude-code": "claude", pi: "pi" };
 
@@ -60,6 +62,7 @@ const FINISH_LEVELS = { succeeded: "success", failed: "error", interrupted: "war
 export default class Factory extends View {
   init(_props, cx) {
     this.tab = "runs";
+    this.width = 0;
     /** @type {RunView[]} */
     this.runs = [];
     /** @type {ProjectView[]} */
@@ -230,6 +233,11 @@ export default class Factory extends View {
     return v_flex()
       .id("factory")
       .size_full()
+      .on_size_change((size, cx) => {
+        if (size.width === this.width) return;
+        this.width = size.width;
+        cx.notify();
+      })
       .bg(t.surface)
       .text_size(13)
       .text_color(t.foreground)
@@ -312,7 +320,6 @@ export default class Factory extends View {
           .gap(10)
           .items_center()
           .cursor_pointer()
-          .when(open, (el) => el.bg(t.raised))
           .hover((s) => s.bg(t.hover))
           .on_click((_event, cx) => {
             this.selected = open ? null : run.id;
@@ -338,7 +345,6 @@ export default class Factory extends View {
       .pt(4)
       .pb(14)
       .gap(14)
-      .bg(t.raised)
       .child(this.pipeline(t, run))
       .child(this.actions(t, run))
       .when(text !== null, (el) =>
@@ -356,14 +362,18 @@ export default class Factory extends View {
   pipeline(t, run) {
     const max = run.settings?.maxIterations ?? run.iteration;
     const by = run.iteration > 1 ? sentBackBy(run) : null;
+    const horizontal = this.width === 0 || this.width >= FLOW_MIN_WIDTH;
     /** @type {any[]} */
     const nodes = [];
     STEPS.forEach((step, index) => {
-      if (index > 0) nodes.push(connector(t, nodeState(run, STEPS[index - 1]) === "done"));
-      nodes.push(this.pipelineNode(t, run, step));
+      if (index > 0) {
+        const done = nodeState(run, STEPS[index - 1]) === "done";
+        nodes.push(horizontal ? horizontalLink(t, done) : verticalLink(t, done));
+      }
+      nodes.push(horizontal ? this.horizontalNode(t, run, step) : this.verticalNode(t, run, step));
     });
     return section(t, "Flow")
-      .child(h_flex().items_start().children(nodes))
+      .child(horizontal ? h_flex().items_start().children(nodes) : v_flex().children(nodes))
       .child(
         h_flex()
           .gap(6)
@@ -383,14 +393,58 @@ export default class Factory extends View {
       );
   }
 
-  pipelineNode(t, run, step) {
+  horizontalNode(t, run, step) {
     const state = nodeState(run, step);
-    const color = t[TONES[state]];
     const agent = step === "coder" || step === "reviewer" ? agentOf(run, step) : null;
+    return v_flex()
+      .w(NODE_WIDTH)
+      .flex_none()
+      .items_center()
+      .gap(4)
+      .child(this.stepCircle(t, state, step, agent))
+      .child(stepLabel(t, state, step))
+      .when(agent !== null, (el) =>
+        el.child(
+          div()
+            .max_w(NODE_WIDTH)
+            .truncate()
+            .text_size(10.5)
+            .text_color(t.dim)
+            .child(agent?.model ?? "default"),
+        ),
+      );
+  }
+
+  verticalNode(t, run, step) {
+    const state = nodeState(run, step);
+    const agent = step === "coder" || step === "reviewer" ? agentOf(run, step) : null;
+    const harness = agent ? (this.logos[agent.harness]?.name ?? agent.harness) : null;
+    return h_flex()
+      .gap(10)
+      .items_center()
+      .child(this.stepCircle(t, state, step, agent))
+      .child(
+        v_flex()
+          .min_w(0)
+          .child(stepLabel(t, state, step))
+          .when(agent !== null, (el) =>
+            el.child(
+              div()
+                .truncate()
+                .text_size(11)
+                .text_color(t.dim)
+                .child(`${harness} · ${agent?.model ?? "default model"}`),
+            ),
+          ),
+      );
+  }
+
+  stepCircle(t, state, step, agent) {
+    const color = t[TONES[state]];
     const icon = agent
       ? this.logo(agent.harness, 18)
       : svg(STEP_GLYPHS[step]).size(16).text_color(color);
-    const circle = div()
+    return div()
       .size(36)
       .flex_none()
       .rounded(18)
@@ -402,28 +456,6 @@ export default class Factory extends View {
       .justify_center()
       .when(state === "active", (el) => el.loop("opacity", { from: 0.55, to: 1, period: 1100 }))
       .child(icon);
-    return v_flex()
-      .w(56)
-      .flex_none()
-      .items_center()
-      .gap(4)
-      .child(circle)
-      .child(
-        div()
-          .text_size(11.5)
-          .text_color(state === "pending" ? t.muted : t.foreground)
-          .child(STEP_LABELS[step]),
-      )
-      .when(agent !== null, (el) =>
-        el.child(
-          div()
-            .max_w(56)
-            .truncate()
-            .text_size(10.5)
-            .text_color(t.dim)
-            .child(agent?.model ?? "default"),
-        ),
-      );
   }
 
   actions(t, run) {
@@ -569,7 +601,8 @@ export default class Factory extends View {
                 .px(8)
                 .py(5)
                 .rounded(6)
-                .bg(t.raised)
+                .border_1()
+                .border_color(t.border)
                 .child(
                   div()
                     .w(14)
@@ -650,13 +683,28 @@ function statusDot(t, run) {
   return isAlive(run) ? dot.loop("opacity", { from: 0.35, to: 1, period: 1200 }) : dot;
 }
 
-function connector(t, done) {
+function horizontalLink(t, done) {
   return div()
     .flex_1()
     .min_w(4)
     .h(2)
     .mt(17)
     .bg(done ? t.done : t.border);
+}
+
+function verticalLink(t, done) {
+  return div()
+    .w(2)
+    .h(12)
+    .ml(17)
+    .bg(done ? t.done : t.border);
+}
+
+function stepLabel(t, state, step) {
+  return div()
+    .text_size(11.5)
+    .text_color(state === "pending" ? t.muted : t.foreground)
+    .child(STEP_LABELS[step]);
 }
 
 function section(t, title) {
@@ -679,7 +727,6 @@ function field(t, id, input) {
     .rounded(6)
     .border_1()
     .border_color(t.border)
-    .bg(t.input)
     .cursor_text()
     .child(input.h_full().w_full().text_size(12.5).text_color(t.foreground));
 }
