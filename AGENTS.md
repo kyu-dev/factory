@@ -4,8 +4,8 @@
 
 ## Scope
 
-- One fixed pipeline in TypeScript: `worktree -> setup -> loop(coder -> checks -> read-only reviewer) -> commit`.
-- Only two extension points: the `Harness` adapter interface and per-repo `setup`/`checks` commands in `~/.factory/projects/<id>/project.json`.
+- One fixed pipeline in TypeScript, set in stone: `setup (worktree + branch + env files) -> loop(coder -> gates -> commit -> read-only reviewer)`. The run ends when the reviewer accepts; opening a PR/MR comes later.
+- Only two extension points: the `Harness` adapter interface and `~/.factory/projects/<id>/factory.json`. Its only settings: the target repo path, its `gates` commands (written by hand or by an agent reading the target repo), the harness and model of each LLM step (coder, reviewer), and one iteration budget for the whole run (default 3, one iteration = one coder pass).
 - No workflow DSL, no YAML flow engine, no agent frameworks (no LangChain, Mastra, or LangGraph), no extra config options.
 
 ## Commands
@@ -17,7 +17,7 @@
 
 - Strict one-way layers: `cli -> run -> steps -> harness | project | infra` (`src/cli.ts` is `cli`, `src/loop.ts` is `run`). Never invert or bypass them (enforced by `tooling/layers.test.ts`).
 - Keep decision logic (state transitions, retry/iteration rules, feedback building) pure and separate from IO so it tests without spawning processes.
-- Verify observed facts, never LLM claims: check real exit codes, validate `project.json` / `state.json` / `verdict.json` with `zod`, and enforce reviewer read-only via `git status --porcelain` before and after the step.
+- Verify observed facts, never LLM claims: check real exit codes, validate `factory.json` / `state.json` / `verdict.json` with `zod`, and enforce reviewer read-only via `git status --porcelain` before and after the step.
 - Persist state atomically on disk (write temp file + rename) so `factory resume` recovers cleanly after a crash.
 - No new dependency or abstraction before a second real caller.
 - If a rule can be enforced by TypeScript, the linter, or a test, put it there instead of adding prose here.
