@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 
 export interface ProcessOptions {
   cwd: string;
@@ -69,4 +69,16 @@ function killProcessGroup(pid: number | undefined) {
 
 export function describeExit(result: ProcessResult): string {
   return result.signal === null ? `exit code ${result.exitCode}` : `signal ${result.signal}`;
+}
+
+export function spawnDetached(
+  command: string,
+  args: readonly string[],
+  options: { cwd: string; logFd: number },
+): ChildProcess {
+  return spawn(command, args, {
+    cwd: options.cwd,
+    detached: true,
+    stdio: ["ignore", options.logFd, options.logFd],
+  });
 }

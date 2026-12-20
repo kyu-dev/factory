@@ -17,6 +17,7 @@ export interface RunPaths {
   root: string;
   state: string;
   lock: string;
+  processLog: string;
   worktree: string;
   branch: string;
 }
@@ -40,6 +41,7 @@ export function runPaths(project: ProjectPaths, runId: string): RunPaths {
     root,
     state: path.join(root, "state.json"),
     lock: path.join(root, "lock"),
+    processLog: path.join(root, "process.log"),
     worktree: path.join(project.worktrees, runId),
     branch: `factory/${runId}`,
   };

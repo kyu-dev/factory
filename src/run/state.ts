@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { z } from "zod";
-import { readJsonFile, writeJsonAtomic } from "../infra/fs.js";
+import { listDirectories, readJsonFile, writeJsonAtomic } from "../infra/fs.js";
 import { type ProjectPaths, type RunPaths, runPaths } from "../project/paths.js";
 
 const MAX_RUN_ID_ATTEMPTS = 10;
@@ -70,6 +70,16 @@ export async function createRun(project: ProjectPaths, task: string): Promise<Ru
 export async function readRun(project: ProjectPaths, runId: string): Promise<Run> {
   const paths = runPaths(project, runId);
   return { paths, state: await readJsonFile(paths.state, runStateSchema) };
+}
+
+export async function listRuns(project: ProjectPaths): Promise<Run[]> {
+  const runs: Run[] = [];
+  for (const runId of await listDirectories(project.runs)) {
+    try {
+      runs.push(await readRun(project, runId));
+    } catch {}
+  }
+  return runs.sort((left, right) => right.state.createdAt.localeCompare(left.state.createdAt));
 }
 
 export class RunStore {

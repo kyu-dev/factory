@@ -102,3 +102,8 @@ export async function commitAll(cwd: string, message: string): Promise<string | 
   await git(cwd, ["commit", "--no-verify", "--quiet", "--file", "-"], message);
   return headCommit(cwd);
 }
+
+export async function repositoryRoot(cwd: string): Promise<string | null> {
+  const result = await runGit(cwd, ["rev-parse", "--show-toplevel"]);
+  return result.exitCode === 0 ? result.stdout.trim() : null;
+}

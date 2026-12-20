@@ -45,8 +45,8 @@ export function sendBack(state: RunState, feedback: string, maxIterations: numbe
 }
 
 export function stopped(error: unknown, aborted: boolean): StateChange {
-  const message = error instanceof Error ? error.message : String(error);
-  return { status: aborted ? "interrupted" : "failed", error: message };
+  if (aborted) return { status: "interrupted", error: "The run was stopped" };
+  return { status: "failed", error: error instanceof Error ? error.message : String(error) };
 }
 
 export function restarted(): StateChange {

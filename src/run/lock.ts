@@ -25,8 +25,8 @@ export class RunLock {
     if (await createExclusively(file, content)) return new RunLock(file, content);
 
     const existing = await readTextIfExists(file);
-    const holder = Number.parseInt(existing ?? "", 10);
-    if (isProcessAlive(holder)) throw new RunLockedError(holder);
+    const holder = liveHolder(existing);
+    if (holder !== null) throw new RunLockedError(holder);
 
     if ((await readTextIfExists(file)) === existing) await rm(file, { force: true });
     if (await createExclusively(file, content)) return new RunLock(file, content);
@@ -36,6 +36,15 @@ export class RunLock {
   async release() {
     if ((await readTextIfExists(this.file)) === this.content) await rm(this.file, { force: true });
   }
+}
+
+export async function readLockHolder(file: string): Promise<number | null> {
+  return liveHolder(await readTextIfExists(file));
+}
+
+function liveHolder(content: string | null): number | null {
+  const pid = Number.parseInt(content ?? "", 10);
+  return isProcessAlive(pid) ? pid : null;
 }
 
 async function createExclusively(file: string, content: string): Promise<boolean> {
