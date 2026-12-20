@@ -11,11 +11,36 @@ const sessionSchema = z.strictObject({
   started: z.boolean(),
 });
 
+const stepSchema = z.enum(["setup", "coder", "gates", "commit", "reviewer"]);
+
+const stepRecordSchema = z.strictObject({
+  iteration: z.int().positive(),
+  step: stepSchema,
+  startedAt: z.iso.datetime(),
+  finishedAt: z.iso.datetime().nullable(),
+  outcome: z
+    .enum([
+      "setupDone",
+      "coded",
+      "gatesPassed",
+      "gatesFailed",
+      "committed",
+      "accepted",
+      "rejected",
+      "failed",
+      "interrupted",
+    ])
+    .nullable(),
+  harness: z.string().nullable(),
+  model: z.string().nullable(),
+  summary: z.string().nullable(),
+});
+
 export const runStateSchema = z.strictObject({
   id: z.string(),
   task: z.string(),
   status: z.enum(["running", "succeeded", "failed", "interrupted"]),
-  step: z.enum(["setup", "coder", "gates", "commit", "reviewer"]),
+  step: stepSchema,
   iteration: z.int().positive(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
@@ -24,10 +49,12 @@ export const runStateSchema = z.strictObject({
   feedback: z.string().nullable(),
   sessions: z.strictObject({ coder: sessionSchema, reviewer: sessionSchema }),
   error: z.string().nullable(),
+  history: z.array(stepRecordSchema).default([]),
 });
 
 export type RunState = z.output<typeof runStateSchema>;
 export type AgentSession = z.output<typeof sessionSchema>;
+export type StepRecord = z.output<typeof stepRecordSchema>;
 export type AgentName = keyof RunState["sessions"];
 
 export interface Run {
@@ -62,6 +89,7 @@ export async function createRun(project: ProjectPaths, task: string): Promise<Ru
       reviewer: { id: randomUUID(), started: false },
     },
     error: null,
+    history: [],
   };
   await writeJsonAtomic(paths.state, state);
   return { paths, state };

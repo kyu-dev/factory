@@ -3,7 +3,15 @@ import type { ProjectPaths } from "./project/paths.js";
 import { executeStep } from "./run/execute-step.js";
 import { RunLock } from "./run/lock.js";
 import { createRun, type Run, type RunState, RunStore, readRun } from "./run/state.js";
-import { isResumable, nextState, restarted, stopped } from "./run/transitions.js";
+import {
+  agentOfStep,
+  isResumable,
+  nextState,
+  restarted,
+  stepFinished,
+  stepStarted,
+  stopped,
+} from "./run/transitions.js";
 
 export interface RunOptions {
   signal: AbortSignal;
@@ -53,14 +61,23 @@ async function runFactory(
     await update(restarted());
     while (store.state.status === "running") {
       signal.throwIfAborted();
+      const agent = agentOfStep(store.state.step);
+      await update(stepStarted(store.state, agent && config[agent], now()));
       const outcome = await executeStep({ project, config, paths: run.paths, store, signal });
       signal.throwIfAborted();
-      await update(nextState(store.state, outcome, config.maxIterations));
+      await update({
+        ...stepFinished(store.state, outcome, now()),
+        ...nextState(store.state, outcome, config.maxIterations),
+      });
     }
   } catch (error) {
-    await update(stopped(error, signal.aborted));
+    await update(stopped(store.state, error, signal.aborted, now()));
   } finally {
     await lock.release();
   }
   return store.state;
+}
+
+function now(): string {
+  return new Date().toISOString();
 }

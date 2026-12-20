@@ -38,30 +38,45 @@ export async function executeStep(context: RunContext): Promise<StepOutcome> {
         worktreePath: paths.worktree,
         branch: paths.branch,
       });
-      return { kind: "setupDone", baseCommit: setup.baseCommit };
+      const envFiles = setup.copiedEnvFiles.length;
+      return {
+        kind: "setupDone",
+        baseCommit: setup.baseCommit,
+        summary: `Worktree ready on ${paths.branch}, ${envFiles} env file(s) copied`,
+      };
     }
     case "coder": {
       const coding = await runCoder(createAgent(context, "coder", directory), feedback);
-      return coding.ok ? { kind: "coded" } : { kind: "failed", error: `coder: ${coding.error}` };
+      if (!coding.ok) return failed(`coder: ${coding.error}`);
+      return { kind: "coded", summary: coding.output };
     }
     case "gates": {
       const gatesLog = path.join(directory, "gates.log");
       const gates = await runGates(config.gates, paths.worktree, gatesLog, signal);
-      return gates.ok ? { kind: "gatesPassed" } : { kind: "gatesFailed", feedback: gates.feedback };
+      if (!gates.ok) {
+        const [headline = "Gates failed"] = gates.feedback.split("\n");
+        return { kind: "gatesFailed", feedback: gates.feedback, summary: headline };
+      }
+      return { kind: "gatesPassed", summary: `${config.gates.length} gate(s) passed` };
     }
-    case "commit":
-      return {
-        kind: "committed",
-        commit: await commit(paths.worktree, commitMessageFile(directory)),
-      };
+    case "commit": {
+      const result = await commit(paths.worktree, commitMessageFile(directory));
+      const [subject] = result.message.split("\n");
+      const summary =
+        result.commit === null ? "Nothing to commit" : `${result.commit.slice(0, 7)} ${subject}`;
+      return { kind: "committed", commit: result.commit, summary };
+    }
     case "reviewer": {
       const review = await runReviewer(createAgent(context, "reviewer", directory));
-      if (review.kind === "error") return { kind: "failed", error: `reviewer: ${review.error}` };
-      return review.kind === "accepted"
-        ? { kind: "accepted" }
-        : { kind: "rejected", feedback: review.feedback };
+      if (review.kind === "error") return failed(`reviewer: ${review.error}`);
+      if (review.kind === "accepted") return { kind: "accepted", summary: review.output };
+      return { kind: "rejected", feedback: review.feedback, summary: review.feedback };
     }
   }
+}
+
+function failed(error: string): StepOutcome {
+  return { kind: "failed", error, summary: error };
 }
 
 function createAgent(context: RunContext, agent: AgentName, directory: string): Agent {

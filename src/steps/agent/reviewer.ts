@@ -26,7 +26,9 @@ type Finding = z.output<typeof findingSchema>;
 type VerdictReading = { ok: true; verdict: Verdict } | { ok: false; problem: string };
 
 export type ReviewResult =
-  { kind: "accepted" } | { kind: "rejected"; feedback: string } | { kind: "error"; error: string };
+  | { kind: "accepted"; output: string }
+  | { kind: "rejected"; feedback: string }
+  | { kind: "error"; error: string };
 
 const VERDICT_EXAMPLE =
   '{ "pass": false, "findings": [{ "file": "src/x.ts", "line": 42, "issue": "..." }] }';
@@ -53,7 +55,7 @@ export async function runReviewer(agent: Agent): Promise<ReviewResult> {
       if (!reading.ok) return { kind: "error", error: `no valid verdict: ${reading.problem}` };
     }
 
-    if (reading.verdict.pass) return { kind: "accepted" };
+    if (reading.verdict.pass) return { kind: "accepted", output: review.output };
     return { kind: "rejected", feedback: findingsFeedback(reading.verdict.findings) };
   } finally {
     await restoreWorktree(agent.worktree, snapshot);
