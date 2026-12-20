@@ -58,7 +58,10 @@ describe("renderInitialProject", () => {
 
     expect(parsed.errors).toEqual([]);
     expect(parsed.config?.coder.harness).toBe("pi");
+    expect(parsed.config?.coder.instructions).toBeUndefined();
     expect(parsed.config?.reviewer?.harness).toBe("pi");
+    expect(parsed.config?.reviewer?.instructions).toBeUndefined();
+    expect(source).not.toContain("instructions");
     expect(buildPipeline(parsed.config!).steps.map((step) => step.id)).toEqual(["coder", "checks", "reviewer"]);
   });
 

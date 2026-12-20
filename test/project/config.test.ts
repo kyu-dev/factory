@@ -47,6 +47,30 @@ describe("parseProjectConfig", () => {
     );
   });
 
+  it("accepts instructions and rejects an empty one", () => {
+    const accepted = parseProjectConfig(
+      JSON.stringify({
+        ...VALID,
+        coder: { harness: "claude-code", instructions: "  Use the grilling skill.  " },
+        reviewer: { harness: "pi", instructions: "Block on missing tests." },
+      }),
+    );
+
+    expect(accepted.errors).toEqual([]);
+    expect(accepted.config?.coder.instructions).toBe("Use the grilling skill.");
+    expect(accepted.config?.reviewer?.instructions).toBe("Block on missing tests.");
+
+    const empty = parseProjectConfig(JSON.stringify({ ...VALID, coder: { harness: "claude-code", instructions: "" } }));
+    const blank = parseProjectConfig(JSON.stringify({ ...VALID, reviewer: { harness: "pi", instructions: "   " } }));
+
+    expect(empty.errors.map(({ path, message }) => ({ path, message }))).toEqual([
+      { path: "coder.instructions", message: "must not be empty" },
+    ]);
+    expect(blank.errors.map(({ path, message }) => ({ path, message }))).toEqual([
+      { path: "reviewer.instructions", message: "must not be empty" },
+    ]);
+  });
+
   it("rejects invalid JSON", () => {
     expect(parseProjectConfig("{").errors).toEqual([
       expect.objectContaining({ path: "", message: expect.stringContaining("invalid JSON") }),

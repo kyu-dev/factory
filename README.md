@@ -48,7 +48,8 @@ The project id defaults to the repository name. `project` in `project.json` is t
   },
   "reviewer": {
     "harness": "claude-code",
-    "timeout": "30m"
+    "timeout": "30m",
+    "instructions": "Use the ponytail-review skill. A missing test blocks the review."
   },
   "maxIterations": 3
 }
@@ -59,7 +60,7 @@ The project id defaults to the repository name. `project` in `project.json` is t
 | `project` | Absolute path of the repository root. |
 | `setup` | Shell commands run once when the worktree is created. A failure stops the run; fix the cause and `factory resume`. `factory init` fills it from the lockfiles it finds (`package-lock.json` → `npm ci`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `uv.lock` → `uv sync`, `poetry.lock`, `go.mod` → `go mod download`, `Cargo.lock` → `cargo fetch`, `Gemfile.lock`, `composer.lock`). |
 | `checks` | Shell commands (`/bin/sh -c`) run in the worktree after each coder pass. All of them run; the check fails if any exits non-zero. Each command has a `30m` limit. |
-| `coder` / `reviewer` | `harness` is `claude-code` or `pi`. `model` and `args` are passed to the harness CLI. `timeout` is `90s`, `30m` or `2h` (at most `24h`): coder defaults to `2h`, reviewer to `30m`. |
+| `coder` / `reviewer` | `harness` is `claude-code` or `pi`. `model` and `args` are passed to the harness CLI. `timeout` is `90s`, `30m` or `2h` (at most `24h`): coder defaults to `2h`, reviewer to `30m`. Optional `instructions` (non-empty) is appended to the built-in prompt under `## Project instructions`; it never replaces that prompt. `factory init` does not write it. |
 | `reviewer` | Optional. When absent, the run commits after the checks pass. |
 | `maxIterations` | How many times a failed check, a rejecting reviewer, or a coder error may send the work back (default 3). The next failure stops the run. |
 
@@ -85,7 +86,7 @@ The pipeline is fixed: `setup → coder → checks → reviewer → commit`.
 8. **Sessions.** The coder and the reviewer each keep one harness session for the whole run. A new run starts new sessions. Agents receive the parent trace variables of the Langfuse plugins for Claude Code and Pi (`CC_LANGFUSE_TRACEPARENT`, `LANGFUSE_PI_PARENT_*`), so every agent call of a run lands in one trace tagged `factory`, one span per step execution.
 9. **End.** The branch stays in the worktree. The factory never pushes or merges. Once the work is merged or no longer wanted, `factory clean <run-id>` removes the worktree and the branch of a succeeded or abandoned run; the run history stays, and the commits stay listed in `factory status`.
 
-The state of a run is `runs/<run-id>/state.json`. `factory resume <run-id>` continues an interrupted or failed run from the step where it stopped, in the same worktree and sessions; the step that failed gets a fresh iteration budget. A run is executed by one process at a time (lock per run). Adding or removing `checks` or `reviewer` under a run in progress is refused (`FLOW_CHANGED`); fixing commands, models or timeouts is fine.
+The state of a run is `runs/<run-id>/state.json`. `factory resume <run-id>` continues an interrupted or failed run from the step where it stopped, in the same worktree and sessions; the step that failed gets a fresh iteration budget. A run is executed by one process at a time (lock per run). Adding or removing `checks` or `reviewer` under a run in progress is refused (`FLOW_CHANGED`); fixing commands, models, timeouts or instructions is fine.
 
 Every run directory holds `events.jsonl` (history), `setup.log`, `process.log` (background runs), a copy of `project.json`, and one directory per step execution: `gate.log` for checks; `agent.prompt.md`, `agent.output.md`, `agent.events.jsonl`, `agent.stderr.log`, `commit-message.txt` and `verdict.json` for agents.
 

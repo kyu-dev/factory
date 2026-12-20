@@ -34,6 +34,7 @@ const harnessConfigSchema = z
     model: nonEmptyString.optional(),
     args: z.array(z.string({ error: "must be a string" }), { error: "must be a list of strings" }).default([]),
     timeout: durationSchema.optional(),
+    instructions: nonEmptyString.optional(),
   })
   .strict();
 

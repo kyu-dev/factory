@@ -73,11 +73,13 @@ export function buildPipeline(config: ProjectConfig): Pipeline {
 }
 
 function coderStep(config: ProjectConfig, max: number): AgentStep {
-  return agentStep(0, CODER_STEP_ID, agentDefinition(CODER_STEP_ID, config.coder, CODER_PROMPT, false), config.coder.timeout ?? DEFAULT_CODER_TIMEOUT_MS, {
-    action: "retry",
-    target: CODER_STEP_ID,
-    max,
-  });
+  return agentStep(
+    0,
+    CODER_STEP_ID,
+    agentDefinition(CODER_STEP_ID, config.coder, withProjectInstructions(CODER_PROMPT, config.coder.instructions), false),
+    config.coder.timeout ?? DEFAULT_CODER_TIMEOUT_MS,
+    { action: "retry", target: CODER_STEP_ID, max },
+  );
 }
 
 function checksStep(commands: readonly string[], index: number, max: number): GateStep {
@@ -95,7 +97,7 @@ function reviewerStep(config: HarnessConfig, index: number, max: number): AgentS
   return agentStep(
     index,
     REVIEWER_STEP_ID,
-    agentDefinition(REVIEWER_STEP_ID, config, REVIEWER_PROMPT, true),
+    agentDefinition(REVIEWER_STEP_ID, config, withProjectInstructions(REVIEWER_PROMPT, config.instructions), true),
     config.timeout ?? DEFAULT_REVIEWER_TIMEOUT_MS,
     { action: "goto", target: CODER_STEP_ID, max },
   );
@@ -103,6 +105,13 @@ function reviewerStep(config: HarnessConfig, index: number, max: number): AgentS
 
 function agentStep(index: number, id: string, agent: AgentDefinition, timeoutMs: number, onFail: FailurePolicy): AgentStep {
   return { index, id, kind: "agent", agent, timeoutMs, onFail };
+}
+
+function withProjectInstructions(prompt: string, instructions: string | undefined): string {
+  if (instructions === undefined) {
+    return prompt;
+  }
+  return `${prompt}\n\n## Project instructions\n\n${instructions}`;
 }
 
 function agentDefinition(name: string, config: HarnessConfig, prompt: string, verdict: boolean): AgentDefinition {
