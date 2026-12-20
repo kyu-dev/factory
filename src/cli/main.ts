@@ -101,7 +101,7 @@ function registerProjectCommands(program: Command, run: CommandRunner): void {
 
   program
     .command("validate")
-    .description("check factory.yaml and report precise errors")
+    .description("check project.json and report precise errors")
     .addOption(projectOption())
     .action((options: ProjectSelectionOptions) => run((context) => validateCommand(context, options)));
 }

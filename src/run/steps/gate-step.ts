@@ -1,6 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { GateStep } from "../../factory/factory.ts";
+import type { GateStep } from "../pipeline.ts";
 import { describeExit, LogFile, succeeded } from "../../infra/process.ts";
 import { gateFeedback, type FailedCommand } from "../feedback.ts";
 import { runLoggedShellCommand } from "../shell.ts";

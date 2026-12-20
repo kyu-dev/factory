@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 export interface ProjectPaths {
   id: string;
   root: string;
-  factory: string;
+  config: string;
   worktrees: string;
   runs: string;
   memory: string;
@@ -19,7 +19,7 @@ export interface RunPaths {
   lockGuard: string;
   setupLog: string;
   processLog: string;
-  factorySnapshot: string;
+  configSnapshot: string;
   worktree: string;
   branch: string;
 }
@@ -38,7 +38,7 @@ export function projectPaths(home: string, id: string): ProjectPaths {
   return {
     id,
     root,
-    factory: join(root, "factory.yaml"),
+    config: join(root, "project.json"),
     worktrees: join(root, "worktrees"),
     runs: join(root, "runs"),
     memory: join(root, "memory"),
@@ -56,7 +56,7 @@ export function runPaths(project: ProjectPaths, runId: string): RunPaths {
     lockGuard: join(root, "lock.guard"),
     setupLog: join(root, "setup.log"),
     processLog: join(root, "process.log"),
-    factorySnapshot: join(root, "factory.yaml"),
+    configSnapshot: join(root, "project.json"),
     worktree: join(project.worktrees, runId),
     branch: `factory/${runId}`,
   };

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { configWarnings, parseProjectConfig } from "../../src/project/config.ts";
 import { detectTooling } from "../../src/project/detect.ts";
-import { parseFactory } from "../../src/factory/parse.ts";
-import { renderInitialFactory } from "../../src/project/init.ts";
+import { renderInitialProject } from "../../src/project/init.ts";
+import { buildPipeline } from "../../src/run/pipeline.ts";
 import { temporaryDirectory, writeFiles } from "../helpers.ts";
 
 async function detect(files: Record<string, string>) {
@@ -11,12 +12,12 @@ async function detect(files: Record<string, string>) {
 }
 
 describe("detectTooling", () => {
-  it("installs with npm ci and gates on the package scripts", async () => {
+  it("installs with npm ci and checks the package scripts", async () => {
     const scripts = { test: "vitest run", lint: "eslint .", build: "tsc", typecheck: "tsc --noEmit" };
 
     expect(await detect({ "package-lock.json": "{}", "package.json": JSON.stringify({ scripts }) })).toEqual({
       setup: ["npm ci"],
-      gates: ["npm run typecheck", "npm run lint", "npm run test"],
+      checks: ["npm run typecheck", "npm run lint", "npm run test"],
     });
   });
 
@@ -25,7 +26,7 @@ describe("detectTooling", () => {
 
     expect(await detect({ "package-lock.json": "{}", "package.json": JSON.stringify({ scripts }) })).toEqual({
       setup: ["npm ci"],
-      gates: [],
+      checks: [],
     });
   });
 
@@ -36,9 +37,9 @@ describe("detectTooling", () => {
   });
 
   it("detects other ecosystems", async () => {
-    expect(await detect({ "uv.lock": "" })).toEqual({ setup: ["uv sync"], gates: [] });
-    expect(await detect({ "go.mod": "" })).toEqual({ setup: ["go mod download"], gates: ["go vet ./...", "go test ./..."] });
-    expect(await detect({ "Cargo.lock": "" })).toEqual({ setup: ["cargo fetch"], gates: ["cargo test"] });
+    expect(await detect({ "uv.lock": "" })).toEqual({ setup: ["uv sync"], checks: [] });
+    expect(await detect({ "go.mod": "" })).toEqual({ setup: ["go mod download"], checks: ["go vet ./...", "go test ./..."] });
+    expect(await detect({ "Cargo.lock": "" })).toEqual({ setup: ["cargo fetch"], checks: ["cargo test"] });
   });
 
   it("combines ecosystems of a polyglot repository", async () => {
@@ -46,27 +47,28 @@ describe("detectTooling", () => {
   });
 
   it("detects nothing in an empty repository", async () => {
-    expect(await detect({})).toEqual({ setup: [], gates: [] });
+    expect(await detect({})).toEqual({ setup: [], checks: [] });
   });
 });
 
-describe("renderInitialFactory", () => {
-  it("produces a valid factory", () => {
-    const source = renderInitialFactory({ repository: "/repo", harness: "pi", setup: ["npm ci"], gates: ["npm run test"] });
-    const parsed = parseFactory(source);
+describe("renderInitialProject", () => {
+  it("produces a valid project.json with the fixed pipeline", () => {
+    const source = renderInitialProject({ repository: "/repo", harness: "pi", setup: ["npm ci"], checks: ["npm run test"] });
+    const parsed = parseProjectConfig(source);
 
     expect(parsed.errors).toEqual([]);
-    expect(parsed.warnings).toEqual([]);
-    expect(parsed.factory?.flow.map((step) => step.id)).toEqual(["coder", "gate", "reviewer"]);
-    expect(parsed.factory?.agents.get("reviewer")?.verdict).toBe(true);
+    expect(parsed.config?.coder.harness).toBe("pi");
+    expect(parsed.config?.reviewer?.harness).toBe("pi");
+    expect(buildPipeline(parsed.config!).steps.map((step) => step.id)).toEqual(["coder", "checks", "reviewer"]);
   });
 
-  it("warns when no gate could be detected", () => {
-    const parsed = parseFactory(renderInitialFactory({ repository: "/repo", harness: "claude-code", setup: [], gates: [] }));
+  it("warns when no check could be detected", () => {
+    const source = renderInitialProject({ repository: "/repo", harness: "claude-code", setup: [], checks: [] });
+    const parsed = parseProjectConfig(source);
 
     expect(parsed.errors).toEqual([]);
-    expect(parsed.warnings.map((warning) => warning.message)).toEqual([
-      "has no gate: the factory commits only when a gate passes, so nothing will be committed",
+    expect(configWarnings(parsed.config!, source).map((warning) => warning.message)).toEqual([
+      "is empty: the run commits the coder's work without running a check",
     ]);
   });
 });

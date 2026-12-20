@@ -4,7 +4,7 @@ import { parseJsonOrUndefined, pathExists, readTextIfExists } from "../infra/fs.
 
 export interface Tooling {
   setup: string[];
-  gates: string[];
+  checks: string[];
 }
 
 interface JavaScriptPackageManager {
@@ -43,21 +43,21 @@ const packageJsonSchema = z.object({
 
 export async function detectTooling(repository: string): Promise<Tooling> {
   const setup: string[] = [];
-  const gates: string[] = [];
+  const checks: string[] = [];
 
   const packageManager = await findJavaScriptPackageManager(repository);
   if (packageManager !== null) {
     setup.push(await packageManager.install(repository));
-    gates.push(...(await javascriptGates(repository, packageManager.name)));
+    checks.push(...(await javascriptChecks(repository, packageManager.name)));
   }
 
   for (const ecosystem of OTHER_ECOSYSTEMS) {
     if (await pathExists(join(repository, ecosystem.marker))) {
       setup.push(ecosystem.setup);
-      gates.push(...ecosystem.gates);
+      checks.push(...ecosystem.gates);
     }
   }
-  return { setup, gates };
+  return { setup, checks };
 }
 
 async function findJavaScriptPackageManager(repository: string): Promise<JavaScriptPackageManager | null> {
@@ -71,7 +71,7 @@ async function findJavaScriptPackageManager(repository: string): Promise<JavaScr
   return null;
 }
 
-async function javascriptGates(repository: string, packageManager: string): Promise<string[]> {
+async function javascriptChecks(repository: string, packageManager: string): Promise<string[]> {
   const source = await readTextIfExists(join(repository, "package.json"));
   if (source === null) {
     return [];

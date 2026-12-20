@@ -1,4 +1,4 @@
-import { formatIssue, type ConfigIssue } from "../factory/issues.ts";
+import { formatIssue, type ConfigIssue } from "../project/config.ts";
 import type { RunEvent } from "../run/events.ts";
 import type { UnreadableRun } from "../run/run-store.ts";
 import type { RunListItem, RunSummary } from "../run/summary.ts";

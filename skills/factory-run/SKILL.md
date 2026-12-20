@@ -5,21 +5,21 @@ description: Launch a software factory run on a task or a spec and follow it to 
 
 # Run a factory
 
-A run creates an isolated git worktree on branch `factory/<run-id>`, runs the setup commands, then executes the flow of `factory.yaml`. It commits after each gate that passes and leaves the branch in the worktree when it ends.
+A run creates an isolated git worktree on branch `factory/<run-id>`, runs the setup commands, then the fixed pipeline: coder, checks, optional reviewer, one commit. It leaves the branch in the worktree when it ends.
 
-## 1. Check the factory
+## 1. Check the project
 
 ```bash
 factory validate --json
 ```
 
-Do not launch a run while `valid` is false: fix `factory.yaml` first (see the `factory-configure` skill).
+Do not launch a run while `valid` is false: fix `project.json` first (see the `factory-configure` skill).
 
 ## 2. Write the task
 
-The task is free text injected into the agent prompts. Make it self-contained: the agents only see the task, the repository and the feedback of failed steps.
+The task is free text given to the coder and the reviewer. Make it self-contained: the agents only see the task, the repository and the feedback of failed steps.
 
-For anything longer than a few sentences, write a spec in the project memory directory, `~/.factory/projects/<id>/memory/`, and point the task to it with its absolute path: `"Implement the spec in /Users/me/.factory/projects/app/memory/search.md"`.
+For anything longer than a few sentences, write a spec in the project memory directory, `~/.factory/projects/<id>/memory/`, and point the task to it: `"implement memory/search.md"`.
 
 ## 3. Launch
 
@@ -39,9 +39,9 @@ Options: `--project <id>` to target a project from outside its repository.
 factory status <run-id> --json
 ```
 
-Poll it at a pace that matches the work (agent steps take minutes). Key fields: `status`, `step` (current step), `failures` (failures handled per step), `error`, `feedback` (what the current step must address), `checkpoints` (commits), `worktree`, `branch`, `paths.events` (JSONL history of the run).
+Poll it at a pace that matches the work (agent steps take minutes). Key fields: `status`, `step` (current step: `coder`, `checks` or `reviewer`), `failures`, `error`, `feedback`, `checkpoints` (the commit), `worktree`, `branch`, `paths.events`.
 
-When the run ends, report to the user: final status, the branch and worktree, the commits, and for failures the error. Use the `factory-status` skill to decide what to do with failed or interrupted runs.
+When the run ends, report to the user: final status, the branch and worktree, the commit, and for failures the error. Use the `factory-status` skill to decide what to do with failed or interrupted runs.
 
 ## Exit codes
 
@@ -50,9 +50,9 @@ When the run ends, report to the user: final status, the branch and worktree, th
 | 0 | Success (for a foreground run: the run succeeded). |
 | 1 | The run failed. |
 | 2 | Invalid arguments (`USAGE`). |
-| 3 | Invalid `factory.yaml` (`INVALID_CONFIG`): run `factory validate --json`. |
+| 3 | Invalid `project.json` (`INVALID_CONFIG`): run `factory validate --json`. |
 | 4 | Project, repository or run not found. |
-| 5 | Conflict: run locked by another process, not resumable, recursion (`RECURSIVE_RUN`), flow changed. |
+| 5 | Conflict: run locked by another process, not resumable, recursion (`RECURSIVE_RUN`), pipeline changed (`FLOW_CHANGED`). |
 | 6 | The run was interrupted. |
 | 7 | Environment failure (git, state files, background start). |
 

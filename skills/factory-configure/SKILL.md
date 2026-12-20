@@ -1,66 +1,52 @@
 ---
 name: factory-configure
-description: Analyze a repository and write its factory.yaml (agents, flow, gates, setup), then validate it. Use after `factory init`, when the user wants to change how the factory works, or when `factory validate` reports errors.
+description: Analyze a repository and write its project.json (setup, checks, harnesses), then validate it. Use after `factory init`, when the user wants to change how the factory works, or when `factory validate` reports errors.
 ---
 
 # Configure a factory
 
-The factory of a project is `~/.factory/projects/<id>/factory.yaml`. `factory validate --json` prints its path in `factory`.
+The configuration of a project is `~/.factory/projects/<id>/project.json`. `factory validate --json` prints its path in `config`.
+
+The pipeline is fixed: `setup → coder → checks → reviewer → commit`. `project.json` only describes the repository, the commands and the harnesses. Prompts are not configurable.
 
 ## 1. Analyze the repository
 
 Find, without guessing:
 
 - How dependencies are installed (lockfiles, Makefile, README, CI configuration). These commands become `setup`.
-- How the code is checked: tests, lint, type checking, build. Prefer the commands CI runs. These become gates.
+- How the code is checked: tests, lint, type checking. Prefer the commands CI runs. These become `checks`.
 - Anything the commands need: services, generated files, environment files. Git-ignored `.env*` files of the repository are copied into each worktree automatically, at every depth.
 
-## 2. Write factory.yaml
+## 2. Write project.json
 
-```yaml
-project: /absolute/path/to/repository   # the git root; links the repository to this project
-
-setup:                                  # run once in each new worktree, before the flow
-  - npm ci
-
-agents:
-  coder:
-    harness: claude-code                # claude-code or pi
-    prompt: |
-      Implement this task: {{task}}
-      Add tests for the behavior you change.
-    model: opus                         # optional, passed to the harness
-    args: ["--effort", "high"]          # optional extra CLI arguments of the harness
-  reviewer:
-    harness: claude-code
-    prompt: |
-      Review the changes made for this task: {{task}}
-    verdict: true                       # this agent judges: it must write a verdict file
-
-flow:
-  - agent: coder
-    on_fail: retry                      # retry the step on failure
-    max: 2                              # times on_fail may fire for this step (default 3)
-  - gate:                               # shell commands (/bin/sh) run in the worktree
-      - npm run lint
-      - npm test
-    on_fail: coder                      # send the logs of the failed commands back to coder
-    timeout: 10m                        # limit per command (default 30m; agents: per call, default 2h)
-  - agent: reviewer
-    on_fail: coder                      # send the findings back to coder
-    max: 2
+```json
+{
+  "project": "/absolute/path/to/repository",
+  "setup": ["npm ci"],
+  "checks": ["npm run lint", "npm test"],
+  "coder": {
+    "harness": "claude-code",
+    "model": "opus",
+    "args": ["--effort", "high"],
+    "timeout": "2h"
+  },
+  "reviewer": {
+    "harness": "claude-code",
+    "timeout": "30m"
+  },
+  "maxIterations": 3
+}
 ```
 
 Semantics to respect:
 
-- Steps run in order. `on_fail: retry` re-runs the step; `on_fail: <agent>` jumps back to the nearest earlier step of that agent with the failure as feedback, then the flow continues from there. Without `on_fail`, a failure stops the run.
-- A gate fails when any of its commands exits non-zero or runs past its `timeout`; all its commands run so the feedback is complete. Gate commands must end on their own: never use watch modes (`vitest` without `run`, `jest --watch`).
-- An agent with `verdict: true` writes `{ "pass": bool, "findings": [{ "file", "issue", "line"? }] }` to a file whose path the factory gives it; `pass: false` is a failure whose findings become the feedback. The factory adds these instructions to the prompt itself.
-- An agent without verdict only fails when its harness errors; such errors are only retried (`on_fail: retry`), never sent to another agent.
-- The factory commits after each gate that passes. Changes made after the last gate are never committed, so end the flow with a gate or a judge.
-- `{{task}}` is the only placeholder. When a prompt does not use it, the task is appended to the prompt.
-- Agents never commit: the factory tells them so and commits itself.
-- YAML reads `true`, `false` and numbers as non-strings: quote commands like `"true"`.
+- `coder.harness` and `reviewer.harness` are `claude-code` or `pi`. `model`, `args` and `timeout` (`90s`, `30m`, `2h`, at most `24h`) are optional. Coder timeout defaults to `2h`, reviewer to `30m`.
+- Omit `reviewer` to commit as soon as the checks pass. There is no review step.
+- `checks` run after every coder pass. A failure sends the command output back to the coder. All commands run, so the feedback is complete. They must end on their own: never use watch modes (`vitest` without `run`, `jest --watch`). Each command has a fixed `30m` limit.
+- `maxIterations` (default 3) is how many times a failed check, a rejecting reviewer, or a coder error may send the work back. The next failure stops the run. A reviewer error stops the run immediately.
+- The reviewer writes `{ "pass": bool, "findings": [{ "file", "issue", "line"? }] }` and must not modify the worktree. The factory checks the git tree afterwards and reverts any change.
+- The factory commits once, after the pipeline succeeds. Agents never commit.
+- Unknown keys are rejected. Do not add prompts, a flow, or placeholders.
 
 ## 3. Validate until clean
 
@@ -68,4 +54,6 @@ Semantics to respect:
 factory validate --json
 ```
 
-Exit code 0 means valid. Exit code 3 means invalid: each entry of `errors` has `path` (for example `flow[1].on_fail`), `line`, `column` and a `message` that says what to change. Fix every error and validate again. Address `warnings` too: they describe factories that run but do not do what is usually intended.
+Exit code 0 means valid. Exit code 3 means invalid: each entry of `errors` has `path` (for example `coder.timeout`), `line`, `column` and a `message` that says what to change. Fix every error and validate again. Address `warnings` too: empty `checks` means the run commits without running a command.
+
+Do not add or remove `checks` or `reviewer` while a run is in progress: resume refuses with `FLOW_CHANGED`. Changing commands, models, args or timeouts is fine.

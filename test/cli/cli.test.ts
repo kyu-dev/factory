@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
+import { chmod, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -27,80 +27,105 @@ function cli(cwd: string, home: string, args: string[], env: Record<string, stri
   return { status: result.status, stdout: result.stdout, stderr: result.stderr, json };
 }
 
+async function fakeClaudePath(): Promise<string> {
+  const directory = temporaryDirectory();
+  const path = join(directory, "claude");
+  await writeFile(
+    path,
+    `#!/usr/bin/env node
+const fs = require("node:fs");
+fs.readFileSync(0);
+const emit = (event) => process.stdout.write(JSON.stringify(event) + "\\n");
+emit({ type: "system", subtype: "init", session_id: "11111111-1111-4111-8111-111111111111" });
+emit({ type: "result", subtype: "success", is_error: false, result: "done" });
+`,
+  );
+  await chmod(path, 0o755);
+  return `${directory}:${process.env["PATH"] ?? ""}`;
+}
+
 async function initializedProject(files: Record<string, string> = {}) {
   const repository = await createRepository(files);
   const home = temporaryDirectory();
   const init = cli(repository, home, ["init", "--json"]);
   expect(init.status).toBe(0);
-  const factory = (init.json as { factory: string }).factory;
-  return { repository, home, factory };
+  const config = (init.json as { config: string }).config;
+  return { repository, home, config, path: await fakeClaudePath() };
+}
+
+function projectJson(repository: string, overrides: Record<string, unknown> = {}): string {
+  return `${JSON.stringify(
+    {
+      project: repository,
+      setup: [],
+      checks: ["true"],
+      coder: { harness: "claude-code" },
+      maxIterations: 1,
+      ...overrides,
+    },
+    null,
+    2,
+  )}\n`;
 }
 
 describe("factory CLI", () => {
   it("initializes a project from the repository tooling", async () => {
-    const { repository, home, factory } = await initializedProject({
+    const { repository, home, config } = await initializedProject({
       "package-lock.json": "{}",
       "package.json": JSON.stringify({ scripts: { test: "node --test" } }),
     });
 
-    expect(factory).toBe(join(home, "projects", "repository", "factory.yaml"));
-    const source = await readFile(factory, "utf8");
-    expect(source).toContain(`project: ${repository}`);
-    expect(source).toContain("- npm ci");
-    expect(source).toContain("- npm run test");
+    expect(config).toBe(join(home, "projects", "repository", "project.json"));
+    const source = JSON.parse(await readFile(config, "utf8")) as { project: string; setup: string[]; checks: string[] };
+    expect(source.project).toBe(repository);
+    expect(source.setup).toEqual(["npm ci"]);
+    expect(source.checks).toEqual(["npm run test"]);
 
     const again = cli(repository, home, ["init", "--json"]);
     expect(again.status).toBe(5);
     expect(again.json).toMatchObject({ error: { code: "PROJECT_EXISTS" } });
   });
 
-  it("validates the factory with precise errors", async () => {
-    const { repository, home, factory } = await initializedProject();
-    await writeFile(factory, `project: ${repository}\nflow:\n  - gate: [make test]\n    onfail: retry\n`);
+  it("validates project.json with precise errors", async () => {
+    const { repository, home, config } = await initializedProject();
+    await writeFile(
+      config,
+      `${JSON.stringify({ project: repository, setup: [], checks: ["make test"], coder: { harness: "claude-code", onfail: true } }, null, 2)}\n`,
+    );
 
     const result = cli(repository, home, ["validate", "--json"]);
 
     expect(result.status).toBe(3);
-    expect(result.json).toEqual({
+    expect(result.json).toMatchObject({
       project: "repository",
-      factory,
+      config,
       valid: false,
-      errors: [
-        {
-          path: "flow[0].onfail",
-          line: 4,
-          column: 5,
-          message: 'unknown key "onfail" (did you mean "on_fail"?); allowed keys: gate, on_fail, max, timeout',
-        },
-      ],
+      errors: [{ path: "coder.onfail", message: 'unknown key "onfail"' }],
       warnings: [],
     });
   });
 
-  it("checks the environment of the factory", async () => {
-    const { repository, home, factory } = await initializedProject();
-    await writeFile(
-      factory,
-      `project: ${repository}/missing\nagents:\n  coder: { harness: pi, prompt: x }\nflow:\n  - agent: coder\n  - gate: [make test]\n`,
-    );
+  it("checks the environment of the project", async () => {
+    const { repository, home, config } = await initializedProject();
+    await writeFile(config, projectJson(`${repository}/missing`, { coder: { harness: "pi" }, checks: ["make test"] }));
 
     const result = cli(repository, home, ["validate", "--project", "repository", "--json"], { PATH: "/usr/bin:/bin" });
 
     expect(result.status).toBe(3);
     expect((result.json as { errors: { path: string; message: string }[] }).errors).toEqual([
       expect.objectContaining({ path: "project", message: `directory ${repository}/missing does not exist` }),
-      expect.objectContaining({ path: "agents.coder.harness", message: '"pi" (needed by harness pi) was not found in PATH' }),
+      expect.objectContaining({ path: "coder.harness", message: '"pi" (needed by harness pi) was not found in PATH' }),
     ]);
   });
 
-  it("runs a factory in the foreground and reports it", async () => {
-    const { repository, home, factory } = await initializedProject({ ".gitignore": ".env\n", ".env": "A=1\n" });
-    await writeFile(factory, `project: ${repository}\nflow:\n  - gate:\n      - test -f .env\n      - echo ok > result.txt\n`);
+  it("runs a project in the foreground and reports it", async () => {
+    const { repository, home, config, path } = await initializedProject({ ".gitignore": ".env\n", ".env": "A=1\n" });
+    await writeFile(config, projectJson(repository, { checks: ["test -f .env", "echo ok > result.txt"] }));
 
-    const run = cli(repository, home, ["run", "Write the result", "--json"]);
+    const run = cli(repository, home, ["run", "Write the result", "--json"], { PATH: path });
 
     expect(run.status).toBe(0);
-    expect(run.stderr).toContain("gate (gate) started");
+    expect(run.stderr).toContain("checks (gate) started");
     const summary = run.json as { id: string; status: string; checkpoints: { commit: string }[]; worktree: string };
     expect(summary).toMatchObject({ status: "succeeded", step: null, task: "Write the result" });
     expect(summary.checkpoints).toHaveLength(1);
@@ -110,9 +135,20 @@ describe("factory CLI", () => {
     expect(status.json).toMatchObject({
       id: summary.id,
       status: "succeeded",
-      flow: [{ id: "gate", kind: "gate", commands: ["test -f .env", "echo ok > result.txt"], onFail: null }],
+      flow: [
+        { id: "coder", kind: "agent", onFail: { action: "retry", target: "coder", max: 1 } },
+        {
+          id: "checks",
+          kind: "gate",
+          commands: ["test -f .env", "echo ok > result.txt"],
+          onFail: { action: "goto", target: "coder", max: 1 },
+        },
+      ],
       setup: null,
-      executions: [{ sequence: 1, stepId: "gate", outcome: "passed", commit: summary.checkpoints[0]?.commit }],
+      executions: [
+        { sequence: 1, stepId: "coder", outcome: "passed" },
+        { sequence: 2, stepId: "checks", outcome: "passed", commit: summary.checkpoints[0]?.commit },
+      ],
     });
     const byId = cli(temporaryDirectory(), home, ["status", summary.id, "--json"]);
     expect(byId.json).toMatchObject({ id: summary.id });
@@ -127,25 +163,25 @@ describe("factory CLI", () => {
   });
 
   it("exits with 1 when the run fails and lets it be resumed", async () => {
-    const { repository, home, factory } = await initializedProject();
-    await writeFile(factory, `project: ${repository}\nflow:\n  - gate: [test -f done.txt]\n`);
+    const { repository, home, config, path } = await initializedProject();
+    await writeFile(config, projectJson(repository, { checks: ["test -f done.txt"] }));
 
-    const run = cli(repository, home, ["run", "Make it pass", "--json"]);
+    const run = cli(repository, home, ["run", "Make it pass", "--json"], { PATH: path });
     expect(run.status).toBe(1);
     const failed = run.json as { id: string; worktree: string; error: { message: string } };
-    expect(failed.error.message).toContain('step "gate" failed and has no on_fail policy');
+    expect(failed.error.message).toContain('step "checks" failed again after sending work back 1 time(s)');
 
     await writeFile(join(failed.worktree, "done.txt"), "");
-    const resume = cli(repository, home, ["resume", failed.id]);
+    const resume = cli(repository, home, ["resume", failed.id], { PATH: path });
     expect(resume.status).toBe(0);
     expect(resume.stdout).toContain("succeeded");
   });
 
   it("runs in the background, stops and abandons a run", async () => {
-    const { repository, home, factory } = await initializedProject();
-    await writeFile(factory, `project: ${repository}\nflow:\n  - gate: [sleep 30]\n`);
+    const { repository, home, config, path } = await initializedProject();
+    await writeFile(config, projectJson(repository, { checks: ["sleep 30"] }));
 
-    const detached = cli(repository, home, ["run", "Wait", "--detach", "--json"]);
+    const detached = cli(repository, home, ["run", "Wait", "--detach", "--json"], { PATH: path });
     expect(detached.status).toBe(0);
     const { id, status, pid } = detached.json as { id: string; status: string; pid: number };
     expect(status).toBe("running");
@@ -174,10 +210,10 @@ describe("factory CLI", () => {
   });
 
   it("lists runs even when one of them is unreadable", async () => {
-    const { repository, home, factory } = await initializedProject();
-    await writeFile(factory, `project: ${repository}\nflow:\n  - gate: ["true"]\n`);
-    const first = cli(repository, home, ["run", "First", "--json"]).json as { id: string; paths: { state: string } };
-    const second = cli(repository, home, ["run", "Second", "--json"]).json as { id: string };
+    const { repository, home, config, path } = await initializedProject();
+    await writeFile(config, projectJson(repository));
+    const first = cli(repository, home, ["run", "First", "--json"], { PATH: path }).json as { id: string; paths: { state: string } };
+    const second = cli(repository, home, ["run", "Second", "--json"], { PATH: path }).json as { id: string };
     await writeFile(first.paths.state, "{ broken");
 
     const runs = cli(repository, home, ["runs", "--json"]);

@@ -1,26 +1,25 @@
 import { randomUUID } from "node:crypto";
 import { copyFile } from "node:fs/promises";
 import { AbortedError, errorMessage, FactoryError, throwIfAborted } from "../errors.ts";
-import type { AgentStep, Factory, GateStep, Step } from "../factory/factory.ts";
 import type { HarnessRegistry } from "../harness/harness.ts";
-import { commitAll } from "../infra/git.ts";
+import { commitAll, restoreWorktree, snapshotWorktree } from "../infra/git.ts";
+import { REVIEWER_STEP_ID, type AgentStep, type Pipeline, type Step } from "./pipeline.ts";
 import { executionDirectory, type ProjectPaths, type RunPaths } from "../project/paths.ts";
 import type { RunEvent, RunEventListener } from "./events.ts";
 import { withPendingFeedback } from "./feedback.ts";
 import { checkpointCommitMessage } from "./identifiers.ts";
 import { RUN_ID_VARIABLE } from "./lifecycle.ts";
 import { RunLock } from "./lock.ts";
-import { decideOnFailure } from "./policy.ts";
 import { appendRunEvent, readRunState, RunStateStore } from "./run-store.ts";
 import { isResumable, type AgentSession, type RunError, type RunState, type RunStatus, type Workspace } from "./state.ts";
 import { executeAgentStep } from "./steps/agent-step.ts";
 import { executeGateStep } from "./steps/gate-step.ts";
 import { traceEnvironment } from "./trace-context.ts";
-import type { StepOutcome } from "./steps/outcome.ts";
+import { errored, type StepOutcome } from "./steps/outcome.ts";
 import { assertWorkspaceExists, materializeWorkspace, planWorkspace, runSetup } from "./workspace.ts";
 
 export interface RunContext {
-  factory: Factory;
+  pipeline: Pipeline;
   project: ProjectPaths;
   run: RunPaths;
   harnesses: HarnessRegistry;
@@ -45,8 +44,8 @@ export async function executeRun(context: RunContext): Promise<RunState> {
   try {
     const state = await readRunState(context.run);
     assertResumable(state);
-    assertFlowCompatible(state, context.factory);
-    await copyFile(context.project.factory, context.run.factorySnapshot);
+    assertFlowCompatible(state, context.pipeline);
+    await copyFile(context.project.config, context.run.configSnapshot);
     const store = new RunStateStore(context.run.state, state, context.clock);
     return await new RunExecutor(context, store).execute();
   } finally {
@@ -60,16 +59,16 @@ export function assertResumable(state: RunState): void {
   }
 }
 
-export function assertFlowCompatible(state: RunState, factory: Factory): void {
+export function assertFlowCompatible(state: RunState, pipeline: Pipeline): void {
   if (state.cursor === null) {
     return;
   }
-  const step = factory.flow[state.cursor.index];
+  const step = pipeline.steps[state.cursor.index];
   if (step?.id !== state.cursor.stepId) {
     const current = step === undefined ? "no step" : `step "${step.id}"`;
     throw new FactoryError(
       "FLOW_CHANGED",
-      `The flow changed since run ${state.id} started: position ${state.cursor.index} held step "${state.cursor.stepId}" and now holds ${current}. Restore the flow in factory.yaml or abandon the run.`,
+      `The pipeline changed since run ${state.id} started: position ${state.cursor.index} held step "${state.cursor.stepId}" and now holds ${current}. Restore project.json or abandon the run.`,
     );
   }
 }
@@ -114,10 +113,10 @@ class RunExecutor {
   }
 
   private async ensureWorkspace(): Promise<Workspace> {
-    const { factory, run, signal } = this.context;
+    const { pipeline, run, signal } = this.context;
     let workspace = this.store.state.workspace;
     if (workspace === null) {
-      const planned = await planWorkspace(factory.project, run);
+      const planned = await planWorkspace(pipeline.project, run);
       await this.store.update((state) => ({ ...state, workspace: planned }));
       workspace = planned;
     }
@@ -126,7 +125,7 @@ class RunExecutor {
       return workspace;
     }
     throwIfAborted(signal);
-    const envFiles = await materializeWorkspace(factory.project, workspace);
+    const envFiles = await materializeWorkspace(pipeline.project, workspace);
     const ready = { ...workspace, ready: true };
     await this.store.update((state) => ({ ...state, workspace: ready }));
     await this.emit({
@@ -144,12 +143,12 @@ class RunExecutor {
     if (this.store.state.setupCompleted) {
       return;
     }
-    const { factory, run, signal } = this.context;
-    if (factory.setup.length > 0) {
+    const { pipeline, run, signal } = this.context;
+    if (pipeline.setup.length > 0) {
       throwIfAborted(signal);
-      await this.emit({ type: "setup_started", commands: factory.setup });
+      await this.emit({ type: "setup_started", commands: pipeline.setup });
       const result = await runSetup({
-        commands: factory.setup,
+        commands: pipeline.setup,
         cwd: workspace.path,
         env: this.childEnvironment(workspace),
         signal,
@@ -170,9 +169,9 @@ class RunExecutor {
         return;
       }
       throwIfAborted(this.context.signal);
-      const step = this.context.factory.flow[cursor.index];
+      const step = this.context.pipeline.steps[cursor.index];
       if (step === undefined) {
-        throw new FactoryError("FLOW_CHANGED", `The flow has no step at position ${cursor.index}`);
+        throw new FactoryError("FLOW_CHANGED", `The pipeline has no step at position ${cursor.index}`);
       }
       const outcome = await this.executeStep(step, workspace);
       if (outcome.kind === "passed") {
@@ -190,7 +189,8 @@ class RunExecutor {
     await this.emit({ type: "step_started", stepId: step.id, kind: step.kind, execution, directory });
 
     this.currentStepId = step.id;
-    const outcome =
+    const snapshot = await reviewerSnapshot(step, workspace.path);
+    const rawOutcome =
       step.kind === "agent"
         ? await this.executeAgent(step, workspace, directory, execution)
         : await executeGateStep({
@@ -200,6 +200,7 @@ class RunExecutor {
             env: this.childEnvironment(workspace),
             signal: this.context.signal,
           });
+    const outcome = await guardReviewerWorktree(step, workspace.path, snapshot, rawOutcome);
     await this.store.flush();
 
     await this.emit({ type: "step_finished", stepId: step.id, outcome: outcome.kind, summary: outcome.summary });
@@ -250,10 +251,10 @@ class RunExecutor {
   }
 
   private async advance(step: Step, workspace: Workspace): Promise<void> {
-    if (step.kind === "gate") {
-      await this.checkpoint(step, workspace);
+    const next = this.context.pipeline.steps[step.index + 1];
+    if (next === undefined) {
+      await this.checkpoint(step.id, workspace);
     }
-    const next = this.context.factory.flow[step.index + 1];
     await this.store.update((state) => ({
       ...state,
       feedback: null,
@@ -261,30 +262,30 @@ class RunExecutor {
     }));
   }
 
-  private async checkpoint(step: GateStep, workspace: Workspace): Promise<void> {
+  private async checkpoint(stepId: string, workspace: Workspace): Promise<void> {
     const message = checkpointCommitMessage({
       message: this.store.state.commitMessage,
       runId: this.context.run.id,
-      stepId: step.id,
+      stepId,
     });
     const commit = await commitAll(workspace.path, message);
-    const checkpoint = commit === null ? null : { commit, stepId: step.id, createdAt: this.context.clock().toISOString() };
+    const checkpoint = commit === null ? null : { commit, stepId, createdAt: this.context.clock().toISOString() };
     await this.store.update((state) => ({
       ...state,
       commitMessage: null,
       checkpoints: checkpoint === null ? state.checkpoints : [...state.checkpoints, checkpoint],
     }));
-    await this.emit({ type: "checkpoint", stepId: step.id, commit });
+    await this.emit({ type: "checkpoint", stepId, commit });
   }
 
   private async handleFailure(step: Step, outcome: Exclude<StepOutcome, { kind: "passed" }>): Promise<void> {
     const handled = this.store.state.failures[step.id] ?? 0;
-    const decision = decideOnFailure(step, outcome.kind, handled);
+    const decision = failureDecision(step, outcome.kind, handled);
     if (decision.action === "stop") {
       throw new RunStopped(`${decision.reason}. Last failure: ${outcome.summary}`, step.id);
     }
-    const target = decision.action === "retry" ? step : this.context.factory.flow[decision.stepIndex];
-    if (target === undefined || step.onFail === null) {
+    const target = this.context.pipeline.steps.find((candidate) => candidate.id === decision.target);
+    if (target === undefined) {
       throw new FactoryError("INTERNAL", `Invalid failure target for step "${step.id}"`);
     }
     const failures = handled + 1;
@@ -318,6 +319,50 @@ class RunExecutor {
     await appendRunEvent(this.context.run, event, this.context.clock());
     this.context.onEvent(event);
   }
+}
+
+type FailureKind = "rejected" | "errored";
+
+type FailureDecision = { action: "retry" | "goto"; target: string } | { action: "stop"; reason: string };
+
+function failureDecision(step: Step, kind: FailureKind, handledFailures: number): FailureDecision {
+  if (step.id === REVIEWER_STEP_ID && kind === "errored") {
+    return {
+      action: "stop",
+      reason: `step "${step.id}" ended with an error; reviewer errors stop the run instead of sending work back to the coder`,
+    };
+  }
+  if (handledFailures >= step.onFail.max) {
+    return {
+      action: "stop",
+      reason: `step "${step.id}" failed again after sending work back ${handledFailures} time(s) (max: ${step.onFail.max})`,
+    };
+  }
+  return { action: step.onFail.action, target: step.onFail.target };
+}
+
+async function reviewerSnapshot(step: Step, worktree: string): Promise<string | null> {
+  if (step.id !== REVIEWER_STEP_ID) {
+    return null;
+  }
+  return snapshotWorktree(worktree);
+}
+
+async function guardReviewerWorktree(
+  step: Step,
+  worktree: string,
+  snapshot: string | null,
+  outcome: StepOutcome,
+): Promise<StepOutcome> {
+  if (snapshot === null) {
+    return outcome;
+  }
+  const after = await snapshotWorktree(worktree);
+  if (after === snapshot) {
+    return outcome;
+  }
+  await restoreWorktree(worktree, snapshot);
+  return errored(step.id, `agent "${REVIEWER_STEP_ID}" modified the worktree; the changes were reverted`);
 }
 
 function beginExecution(state: RunState): RunState {

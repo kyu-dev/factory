@@ -1,5 +1,4 @@
-import { validateFactoryFile } from "../../factory/load.ts";
-import type { ConfigIssue } from "../../factory/issues.ts";
+import { validateProjectFile, type ConfigIssue } from "../../project/config.ts";
 import type { HarnessName } from "../../harness/harness.ts";
 import { initProject } from "../../project/init.ts";
 import { resolveProject } from "../../project/projects.ts";
@@ -18,20 +17,20 @@ export async function initCommand(context: CommandContext, options: InitCommandO
     project: result.project.id,
     repository: result.repository,
     directory: result.project.root,
-    factory: result.project.factory,
+    config: result.project.config,
     memory: result.project.memory,
     setup: result.setup,
-    gates: result.gates,
+    checks: result.checks,
     warnings: result.warnings,
   };
   context.output.result(report, (data) =>
     [
       `initialized project ${data.project} for ${data.repository}`,
-      `  factory  ${data.factory}`,
+      `  config   ${data.config}`,
       `  setup    ${data.setup.length === 0 ? "(none detected)" : data.setup.join(" && ")}`,
-      `  gates    ${data.gates.length === 0 ? "(none detected)" : data.gates.join(", ")}`,
+      `  checks   ${data.checks.length === 0 ? "(none detected)" : data.checks.join(", ")}`,
       ...renderIssues("warning", data.warnings),
-      "review factory.yaml, then check it with `factory validate`",
+      "review project.json, then check it with `factory validate`",
     ].join("\n"),
   );
   return ExitCode.success;
@@ -43,7 +42,7 @@ export interface ProjectSelectionOptions {
 
 interface ValidationReport {
   project: string;
-  factory: string;
+  config: string;
   valid: boolean;
   errors: ConfigIssue[];
   warnings: ConfigIssue[];
@@ -51,17 +50,17 @@ interface ValidationReport {
 
 export async function validateCommand(context: CommandContext, options: ProjectSelectionOptions): Promise<ExitCodeValue> {
   const project = await resolveProject(context.home, { projectId: options.project, cwd: context.cwd });
-  const validation = await validateFactoryFile(project.factory, context.harnesses, context.env);
+  const validation = await validateProjectFile(project.config, context.harnesses, context.env);
   const report: ValidationReport = {
     project: project.id,
-    factory: project.factory,
+    config: project.config,
     valid: validation.errors.length === 0,
     errors: validation.errors,
     warnings: validation.warnings,
   };
   context.output.result(report, (data) =>
     [
-      `${data.factory}: ${data.valid ? "valid" : "invalid"}`,
+      `${data.config}: ${data.valid ? "valid" : "invalid"}`,
       ...renderIssues("error", data.errors),
       ...renderIssues("warning", data.warnings),
     ].join("\n"),

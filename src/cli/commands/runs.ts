@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { FactoryError } from "../../errors.ts";
-import type { Factory } from "../../factory/factory.ts";
-import { loadFactory } from "../../factory/load.ts";
+import { loadProjectConfig } from "../../project/config.ts";
+import { buildPipeline, type Pipeline } from "../../run/pipeline.ts";
 import { signalProcess } from "../../infra/process.ts";
 import { runPaths } from "../../project/paths.ts";
 import { listProjects, resolveProject } from "../../project/projects.ts";
@@ -38,9 +38,9 @@ export async function runCommand(context: CommandContext, task: string, options:
     throw new FactoryError("USAGE", "The task must not be empty");
   }
   const project = await resolveProject(context.home, { projectId: options.project, cwd: context.cwd });
-  const factory = await loadFactory(project.factory, context.harnesses, context.env);
-  const location = await createRun(project, factory, task, context.clock());
-  return startRun(context, location, factory, options.detach === true);
+  const pipeline = buildPipeline(await loadProjectConfig(project.config, context.harnesses, context.env));
+  const location = await createRun(project, pipeline, task, context.clock());
+  return startRun(context, location, pipeline, options.detach === true);
 }
 
 export interface ResumeCommandOptions {
@@ -56,18 +56,18 @@ export async function resumeCommand(context: CommandContext, runId: string, opti
   if (owner !== null) {
     throw new FactoryError("RUN_LOCKED", `Run ${runId} is already being executed by process ${owner.pid}`, { pid: owner.pid });
   }
-  const factory = await loadFactory(location.project.factory, context.harnesses, context.env);
-  assertFlowCompatible(state, factory);
-  return startRun(context, location, factory, options.detach === true);
+  const pipeline = buildPipeline(await loadProjectConfig(location.project.config, context.harnesses, context.env));
+  assertFlowCompatible(state, pipeline);
+  return startRun(context, location, pipeline, options.detach === true);
 }
 
-async function startRun(context: CommandContext, location: RunLocation, factory: Factory, detach: boolean): Promise<ExitCodeValue> {
+async function startRun(context: CommandContext, location: RunLocation, pipeline: Pipeline, detach: boolean): Promise<ExitCodeValue> {
   if (detach) {
     await launchDetached(context, location);
     await reportRun(context, location, await readRunState(location.run));
     return ExitCode.success;
   }
-  const state = await runInForeground(context, location, factory);
+  const state = await runInForeground(context, location, pipeline);
   await reportRun(context, location, state);
   return exitCodeForRunStatus(state.status);
 }

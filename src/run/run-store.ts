@@ -1,6 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { FactoryError, isNodeError } from "../errors.ts";
-import type { Factory } from "../factory/factory.ts";
+import type { Pipeline } from "./pipeline.ts";
 import {
   appendJsonLine,
   listDirectoryNames,
@@ -20,10 +20,10 @@ export interface RunLocation {
   run: RunPaths;
 }
 
-export async function createRun(project: ProjectPaths, factory: Factory, task: string, now: Date): Promise<RunLocation> {
-  const firstStep = factory.flow[0];
+export async function createRun(project: ProjectPaths, pipeline: Pipeline, task: string, now: Date): Promise<RunLocation> {
+  const firstStep = pipeline.steps[0];
   if (firstStep === undefined) {
-    throw new FactoryError("INVALID_CONFIG", "The flow has no steps");
+    throw new FactoryError("INVALID_CONFIG", "The pipeline has no steps");
   }
   await mkdir(project.runs, { recursive: true });
   const run = await reserveRunDirectory(project, now);

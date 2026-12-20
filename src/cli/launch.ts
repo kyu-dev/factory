@@ -1,7 +1,7 @@
 import { open } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { FactoryError } from "../errors.ts";
-import type { Factory } from "../factory/factory.ts";
+import type { Pipeline } from "../run/pipeline.ts";
 import { spawnDetached } from "../infra/process.ts";
 import { executeRun } from "../run/executor.ts";
 import { readLiveLockOwner } from "../run/lock.ts";
@@ -21,7 +21,7 @@ const RUN_OUTCOME_EXIT_CODES: ReadonlySet<number> = new Set([
   ExitCode.interrupted,
 ]);
 
-export async function runInForeground(context: CommandContext, location: RunLocation, factory: Factory): Promise<RunState> {
+export async function runInForeground(context: CommandContext, location: RunLocation, pipeline: Pipeline): Promise<RunState> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   for (const signal of SHUTDOWN_SIGNALS) {
@@ -29,7 +29,7 @@ export async function runInForeground(context: CommandContext, location: RunLoca
   }
   try {
     return await executeRun({
-      factory,
+      pipeline,
       project: location.project,
       run: location.run,
       harnesses: context.harnesses,

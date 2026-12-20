@@ -1,5 +1,4 @@
-import type { AgentDefinition } from "../factory/factory.ts";
-import { renderTemplate, usesVariable } from "../factory/template.ts";
+import type { AgentDefinition } from "./pipeline.ts";
 import type { Feedback } from "./state.ts";
 import { VERDICT_EXAMPLE } from "./verdict.ts";
 
@@ -18,10 +17,7 @@ const VERDICT_RULES =
   '"pass" is a boolean, true only if the work fully meets the task. When it is false, "findings" must list every problem, each with "file" (relative to the repository root), "issue" and an optional "line".';
 
 export function buildAgentPrompt(input: AgentPromptInput): string {
-  const sections = [renderTemplate(input.agent.prompt, { task: input.task }).trim()];
-  if (!usesVariable(input.agent.prompt, "task")) {
-    sections.push(`## Task\n\n${input.task.trim()}`);
-  }
+  const sections = [input.agent.prompt.trim(), `## Task\n\n${input.task.trim()}`];
   if (input.feedback !== null) {
     sections.push(`## Feedback to address\n\n${input.feedback.body.trim()}`);
   }

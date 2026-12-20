@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 const SOURCE_EXTENSION = ".ts";
 const RELATIVE_IMPORT_PATTERN = /from\s+["'](\.[^"']+)["']/g;
 const CHILD_PROCESS_IMPORT_PATTERN = /(?:\bfrom\s+|\bimport\s*\(?\s*)["']node:child_process["']/;
-const LAYERS = ["cli", "run", "project", "factory", "harness", "infra", "errors"] as const;
+const LAYERS = ["cli", "run", "project", "harness", "infra", "errors"] as const;
 const SRC_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 
 type Layer = (typeof LAYERS)[number];

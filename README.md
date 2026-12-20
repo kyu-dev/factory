@@ -1,11 +1,11 @@
 # Factory
 
-A lightweight orchestration layer on top of coding harnesses (Claude Code, Pi). It runs a **software factory** end to end: you define agents and the path their work follows in a YAML file, then launch runs on tasks.
+A lightweight orchestration layer on top of coding harnesses (Claude Code, Pi). It runs a **software factory** end to end: a fixed pipeline in an isolated git worktree, then leaves the branch for you to review.
 
 ```bash
 cd my-repository
-factory init                       # creates ~/.factory/projects/my-repository/factory.yaml
-factory validate                   # precise errors, with line numbers
+factory init                       # creates ~/.factory/projects/my-repository/project.json
+factory validate                   # precise errors
 factory run "Add a --verbose flag to the CLI"
 ```
 
@@ -25,87 +25,69 @@ Nothing is written to your repositories. Everything lives in `~/.factory` (overr
 
 ```
 ~/.factory/projects/<id>/
-  factory.yaml   the factory definition
+  project.json   the project configuration
   worktrees/     one isolated git worktree per run
   runs/          state, events and logs of every run
   memory/        specs, context, useful files
 ```
 
-The project id defaults to the repository name. `project:` in `factory.yaml` is the link between a repository and its project: commands run inside a repository find the project whose `project:` is that repository root.
+The project id defaults to the repository name. `project` in `project.json` is the link between a repository and its project: commands run inside a repository find the project whose `project` is that repository root.
 
-## factory.yaml
+## project.json
 
-```yaml
-project: /Users/me/code/my-repository
-
-setup:                       # run once in each new worktree, before the flow
-  - npm ci
-
-agents:
-  coder:
-    harness: claude-code     # claude-code | pi
-    prompt: |
-      Implement this task: {{task}}
-    model: opus              # optional
-    args: ["--effort", "high"]  # optional extra arguments for the harness CLI
-
-  reviewer:
-    harness: claude-code
-    prompt: "Review the changes made for this task: {{task}}"
-    verdict: true            # a judge: its verdict decides whether the step passes
-
-flow:
-  - agent: coder
-    on_fail: retry
-    max: 3
-
-  - gate:
-      - npm test
-      - npm run lint
-    on_fail: coder
-
-  - agent: reviewer
-    on_fail: coder
-    max: 2
+```json
+{
+  "project": "/Users/me/code/my-repository",
+  "setup": ["pnpm install --frozen-lockfile"],
+  "checks": ["pnpm run typecheck", "pnpm test"],
+  "coder": {
+    "harness": "claude-code",
+    "model": "opus",
+    "args": ["--effort", "high"],
+    "timeout": "2h"
+  },
+  "reviewer": {
+    "harness": "claude-code",
+    "timeout": "30m"
+  },
+  "maxIterations": 3
+}
 ```
 
 | Field | Meaning |
 |---|---|
 | `project` | Absolute path of the repository root. |
 | `setup` | Shell commands run once when the worktree is created. A failure stops the run; fix the cause and `factory resume`. `factory init` fills it from the lockfiles it finds (`package-lock.json` → `npm ci`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `uv.lock` → `uv sync`, `poetry.lock`, `go.mod` → `go mod download`, `Cargo.lock` → `cargo fetch`, `Gemfile.lock`, `composer.lock`). |
-| `agents.<name>.harness` | `claude-code` or `pi`. |
-| `agents.<name>.prompt` | Instructions. `{{task}}` is replaced by the task; when absent, the task is appended. |
-| `agents.<name>.verdict` | `true` for judges (see below). Default `false`. |
-| `agents.<name>.model` / `args` | Passed to the harness CLI. |
-| `flow[].agent` | Runs an agent. |
-| `flow[].gate` | Runs shell commands (`/bin/sh -c`) in the worktree. All of them run; the gate fails if any exits non-zero. |
-| `flow[].on_fail` | `retry` re-runs the step. `<agent>` jumps back to the nearest earlier step of that agent, with the failure as feedback, and the flow continues from there. Absent: a failure stops the run. |
-| `flow[].max` | How many times `on_fail` may fire for this step over the run (default 3). The next failure stops the run. |
-| `flow[].timeout` | Time limit as `90s`, `30m` or `2h` (at most `24h`): for each harness call of an agent (default `2h`), for each command of a gate (default `30m`). A process past its limit is stopped: an agent errors, a gate command fails with `timed out` in its feedback. Setup commands have a fixed `1h` limit. |
+| `checks` | Shell commands (`/bin/sh -c`) run in the worktree after each coder pass. All of them run; the check fails if any exits non-zero. Each command has a `30m` limit. |
+| `coder` / `reviewer` | `harness` is `claude-code` or `pi`. `model` and `args` are passed to the harness CLI. `timeout` is `90s`, `30m` or `2h` (at most `24h`): coder defaults to `2h`, reviewer to `30m`. |
+| `reviewer` | Optional. When absent, the run commits after the checks pass. |
+| `maxIterations` | How many times a failed check, a rejecting reviewer, or a coder error may send the work back (default 3). The next failure stops the run. |
 
-`factory validate` rejects unknown keys (with suggestions), unknown agents, `on_fail` targets that do not run earlier, `max` without `on_fail`, invalid timeouts, unknown placeholders, and checks that the repository and the harness binaries exist. It warns about unused agents, flows without gate (nothing is ever committed) and agents whose changes come after the last gate.
+`factory validate` rejects unknown keys, invalid timeouts and a `project` that is not the git root, and checks that the harness binaries exist. It warns when `checks` is empty: the run then commits without running a command.
 
 ## How a run works
 
+The pipeline is fixed: `setup → coder → checks → reviewer → commit`.
+
 1. **Worktree.** `factory run "<task>"` creates the run `<run-id>` and a git worktree on branch `factory/<run-id>` from the current `HEAD` of the repository (uncommitted changes are not included). Every `.env*` file ignored by git is copied into it, at every depth, so monorepos keep their environment files. A file is copied only if it is also ignored in the worktree: a rule that exists only in an uncommitted `.gitignore` would otherwise let the factory commit the file, so such files are skipped and reported.
-2. **Setup.** The `setup` commands run in the worktree.
-3. **Flow.** Steps run in order. A step passes, fails (red gate, rejecting judge) or errors (the harness failed or timed out). Every agent is told where the worktree is, how to see the changes of the run, and where the project memory is: a task such as `"implement memory/spec.md"` points to `~/.factory/projects/<id>/memory/spec.md`.
-4. **Feedback.** When `on_fail` sends work back to an agent, the failure is injected into that agent's prompt: the tail of each failed gate command (with the path of the full log), or the findings of the judge. A retried agent receives its own error, after the feedback it was given before.
-5. **Judges.** An agent with `verdict: true` must write `runs/<run-id>/<NNNN>-<step>/verdict.json`:
+2. **Setup.** The `setup` commands run in the worktree. Setup commands have a fixed `1h` limit.
+3. **Coder.** The coder implements the task. It is told where the worktree is, how to see the changes of the run, and where the project memory is: a task such as `"implement memory/spec.md"` points to `~/.factory/projects/<id>/memory/spec.md`. It writes a commit message; it never commits.
+4. **Checks.** The `checks` commands run. A failure is injected into the coder's prompt (the tail of each failed command, with the path of the full log) and the coder runs again, up to `maxIterations`.
+5. **Reviewer.** When configured, the reviewer writes `runs/<run-id>/<NNNN>-reviewer/verdict.json`:
 
    ```json
    { "pass": false, "findings": [{ "file": "src/x.ts", "line": 12, "issue": "..." }] }
    ```
 
-   The factory gives the path in the prompt (and in `FACTORY_VERDICT_PATH`). Judges are told never to modify the worktree and to report every problem as a finding. A missing or invalid file gets one repair request with the validation error; if it is still invalid, the step errors. `pass: false` requires at least one finding.
-6. **Errors.** Harness errors (crash, API error, exhausted credits) are retried when `on_fail: retry`; they are never sent to another agent, so a judge that crashes stops the run instead of bouncing work back to the coder.
-7. **Commits.** Agents are told never to commit. The factory commits all changes each time a gate passes. The message comes from the agents: every agent except judges is asked to write one describing all uncommitted changes, following the conventions of the repository, to `runs/<run-id>/<NNNN>-<step>/commit-message.txt`. The last one written since the previous gate is used; without one, the subject is `factory: checkpoint`. The factory adds `Factory-Run` and `Factory-Step` trailers. Repository hooks are skipped: gates are the checks.
-8. **Sessions.** Each agent keeps one harness session for the whole run: a coder sent back by a gate or a judge resumes its own context. Judges have their own sessions. A new run starts new sessions. Agents receive the parent trace variables of the Langfuse plugins for Claude Code and Pi (`CC_LANGFUSE_TRACEPARENT`, `LANGFUSE_PI_PARENT_*`), so every agent call of a run lands in one trace tagged `factory`, one span per step execution.
+   The factory gives the path in the prompt (and in `FACTORY_VERDICT_PATH`). The reviewer is told never to modify the worktree. After it finishes, the factory compares the git tree and reverts any change; a modified worktree fails the run. A missing or invalid verdict gets one repair request; if it is still invalid, the step errors. `pass: false` requires at least one finding and sends the findings back to the coder. A reviewer error (crash, invalid verdict, edited worktree) stops the run instead of bouncing work back.
+6. **Coder errors.** A harness error of the coder (crash, API error, exhausted credits) is retried, with the error appended to the feedback it already had. It is never sent to the reviewer.
+7. **Commit.** Agents never commit. When the pipeline succeeds, the factory commits all changes. The message is the one the coder wrote; without one, the subject is `factory: checkpoint`. The factory adds `Factory-Run` and `Factory-Step` trailers. Repository hooks are skipped: the checks are the checks.
+8. **Sessions.** The coder and the reviewer each keep one harness session for the whole run. A new run starts new sessions. Agents receive the parent trace variables of the Langfuse plugins for Claude Code and Pi (`CC_LANGFUSE_TRACEPARENT`, `LANGFUSE_PI_PARENT_*`), so every agent call of a run lands in one trace tagged `factory`, one span per step execution.
 9. **End.** The branch stays in the worktree. The factory never pushes or merges. Once the work is merged or no longer wanted, `factory clean <run-id>` removes the worktree and the branch of a succeeded or abandoned run; the run history stays, and the commits stay listed in `factory status`.
 
-The state of a run is `runs/<run-id>/state.json` (current step, failure counters, pending feedback and commit message, sessions, commits). `factory resume <run-id>` continues an interrupted or failed run from the step where it stopped, in the same worktree and sessions; the step that failed gets a fresh failure budget. A run is executed by one process at a time (lock per run). Changing the flow under a run in progress is refused (`FLOW_CHANGED`); fixing commands or prompts is fine.
+The state of a run is `runs/<run-id>/state.json`. `factory resume <run-id>` continues an interrupted or failed run from the step where it stopped, in the same worktree and sessions; the step that failed gets a fresh iteration budget. A run is executed by one process at a time (lock per run). Adding or removing `checks` or `reviewer` under a run in progress is refused (`FLOW_CHANGED`); fixing commands, models or timeouts is fine.
 
-Every run directory holds `events.jsonl` (history), `setup.log`, `process.log` (background runs) and one directory per step execution: `gate.log` for gates; `agent.prompt.md`, `agent.output.md`, `agent.events.jsonl`, `agent.stderr.log`, `commit-message.txt` and `verdict.json` for agents.
+Every run directory holds `events.jsonl` (history), `setup.log`, `process.log` (background runs), a copy of `project.json`, and one directory per step execution: `gate.log` for checks; `agent.prompt.md`, `agent.output.md`, `agent.events.jsonl`, `agent.stderr.log`, `commit-message.txt` and `verdict.json` for agents.
 
 ## CLI
 
@@ -114,7 +96,7 @@ Every command accepts `--json` (one JSON document on stdout; progress goes to st
 | Command | Purpose |
 |---|---|
 | `factory init [--id <id>] [--harness claude-code\|pi]` | Create the project of the current repository. |
-| `factory validate [--project <id>]` | Check `factory.yaml`. |
+| `factory validate [--project <id>]` | Check `project.json`. |
 | `factory run "<task>" [--detach] [--project <id>]` | Start a run. `--detach` returns once the run has started in the background. |
 | `factory resume <run-id> [--detach]` | Resume an interrupted, failed or queued run. |
 | `factory status [<run-id>] [--project <id>]` | Show a run (default: the latest of the project). |
@@ -123,11 +105,11 @@ Every command accepts `--json` (one JSON document on stdout; progress goes to st
 | `factory abandon <run-id>` | Mark a run as never to be resumed. |
 | `factory clean <run-id>` | Remove the worktree and the branch of a succeeded or abandoned run. |
 
-The JSON output is the only contract for clients: do not parse `state.json`, `events.jsonl` or `factory.yaml`. `factory status --json` also gives three fields that `factory runs --json` does not:
+The JSON output is the only contract for clients: do not parse `state.json`, `events.jsonl` or `project.json`. `factory status --json` also gives three fields that `factory runs --json` does not:
 
-- `flow`: the steps of the run, in order, from the run's own copy of `factory.yaml` (`null` when that copy is missing or invalid). Each step is `{ "id", "kind": "agent" | "gate", "agent", "verdict", "commands", "onFail" }`: `agent` and `verdict` are `null` for gates, `commands` is `null` for agents. `onFail` is `null` without `on_fail`, else `{ "action": "retry" | "goto", "target", "max" }`, where `target` is the step itself for `retry` and the step it goes back to for `goto`.
+- `flow`: the steps of the run, from the run's own copy of `project.json` (`null` when that copy is missing or invalid). Each step is `{ "id", "kind": "agent" | "gate", "agent", "verdict", "commands", "onFail" }`. The steps are `coder`, then `checks` when `checks` is not empty, then `reviewer` when configured. `onFail` is `{ "action": "retry" | "goto", "target", "max" }`: the coder retries itself; checks and the reviewer send the work back to the coder. `max` is `maxIterations`.
 - `setup`: `null` before the setup started, else `{ "startedAt", "finishedAt", "ok" }` (`finishedAt` and `ok` are `null` while it runs).
-- `executions`: every step execution, oldest first: `{ "sequence", "stepId", "kind", "startedAt", "finishedAt", "outcome", "summary", "directory", "failure", "commit" }`. `outcome` is `passed`, `rejected` or `errored`; it is `null`, with `finishedAt` and `summary`, while the step runs or when the run stopped during it. `failure` is what `on_fail` did after this execution, `{ "action", "target", "failures", "max" }`, else `null`. `commit` is the commit made after this execution (gates only), else `null`. `directory` is `runs/<run-id>/<NNNN>-<step>`, with the log files of the execution.
+- `executions`: every step execution, oldest first: `{ "sequence", "stepId", "kind", "startedAt", "finishedAt", "outcome", "summary", "directory", "failure", "commit" }`. `outcome` is `passed`, `rejected` or `errored`; it is `null`, with `finishedAt` and `summary`, while the step runs or when the run stopped during it. `failure` is what the pipeline did after this execution, `{ "action", "target", "failures", "max" }`, else `null`. `commit` is the commit made after the pipeline succeeded, attached to the last step, else `null`. `directory` is `runs/<run-id>/<NNNN>-<step>`.
 
 Errors are printed as `{ "error": { "code", "message", "details"? } }` with `--json`. Exit codes are stable:
 
@@ -138,7 +120,7 @@ Errors are printed as `{ "error": { "code", "message", "details"? } }` with `--j
 | 2 | Usage error. |
 | 3 | Invalid configuration or unavailable harness. |
 | 4 | Repository, project or run not found. |
-| 5 | Conflict: already initialized, run locked, not resumable or not finished, flow changed, recursive run. |
+| 5 | Conflict: already initialized, run locked, not resumable or not finished, pipeline changed, recursive run. |
 | 6 | The run was interrupted. |
 | 7 | Environment failure: git, state files, background start. |
 | 70 | Internal error. |
@@ -154,7 +136,7 @@ npx skills add <factory repository> --global
 | Skill | Purpose |
 |---|---|
 | `factory-init` | Initialize a project. |
-| `factory-configure` | Analyze the repository and write `factory.yaml`. |
+| `factory-configure` | Analyze the repository and write `project.json`. |
 | `factory-run` | Launch a run on a task or a spec. |
 | `factory-status` | Monitor runs and decide: resume, abandon, report. |
 
@@ -164,10 +146,10 @@ Claude Code agents run with `--permission-mode bypassPermissions` so that they c
 
 ## Watching runs in Herdr
 
-`herdr/` is a mod for the Herdr desktop app: a panel that shows the runs of every project, draws the flow of the selected run live and acts on runs.
+`herdr/` is a mod for the Herdr desktop app: a panel that shows the runs of every project, draws the pipeline of the selected run live and acts on runs.
 
 - **Runs**: running runs first, then the newest, at most 20. Each row shows the status, the project, the task, the current step and the elapsed time. A click selects a run; by default, the most recent running run, else the most recent run.
-- **Selected run**: task, status, branch, commits, total time, then the flow as a chain of steps. Each step is pending, running, passed, rejected or errored, with the number of executions when more than one, where `on_fail` goes back (`↩ coder`, `↻ retry`) and the failures used out of `max`. The setup comes first while it runs or when it failed. A click on a step shows the files of its latest execution: output, gate log, verdict, commit message, prompt.
+- **Selected run**: task, status, branch, commits, total time, then the pipeline as a chain of steps. Each step is pending, running, passed, rejected or errored, with the number of executions when more than one, where a failure sends the work back (`↩ coder`, `↻ retry`) and the failures used out of `max`. The setup comes first while it runs or when it failed. A click on a step shows the files of its latest execution: output, gate log, verdict, commit message, prompt.
 - **Actions**: Resume (queued, interrupted, failed), Stop (running) and Abandon (after a confirmation). A CLI error shows as a notification.
 - **Notifications**: a run that ends while the panel watches it posts its final status; a click on it selects the run. The Dock badge counts the running runs.
 

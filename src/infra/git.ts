@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { promisify } from "node:util";
-import { FactoryError } from "../errors.ts";
+import { FactoryError, isNodeError } from "../errors.ts";
 
 const execFileAsync = promisify(execFile);
 const MAX_GIT_OUTPUT_BYTES = 64 * 1024 * 1024;
@@ -21,7 +21,15 @@ interface ExecFileFailure extends Error {
 async function runGit(cwd: string, args: readonly string[], input = ""): Promise<GitResult> {
   try {
     const execution = execFileAsync("git", args, { cwd, maxBuffer: MAX_GIT_OUTPUT_BYTES });
-    execution.child.stdin?.end(input);
+    const stdin = execution.child.stdin;
+    if (stdin) {
+      stdin.on("error", (error) => {
+        if (!isNodeError(error, "EPIPE")) {
+          execution.child.emit("error", error);
+        }
+      });
+      stdin.end(input);
+    }
     const { stdout, stderr } = await execution;
     return { stdout, stderr, exitCode: 0 };
   } catch (error) {
@@ -109,6 +117,20 @@ export async function filterIgnoredPaths(cwd: string, paths: readonly string[]):
     throw new FactoryError("GIT_FAILED", `git check-ignore failed in ${cwd}: ${result.stderr.trim()}`);
   }
   return result.stdout.split("\0").filter((path) => path !== "");
+}
+
+export async function snapshotWorktree(cwd: string): Promise<string> {
+  await git(cwd, ["add", "--all"]);
+  const tree = (await git(cwd, ["write-tree"])).trim();
+  await git(cwd, ["reset", "--quiet"]);
+  return tree;
+}
+
+export async function restoreWorktree(cwd: string, tree: string): Promise<void> {
+  await git(cwd, ["add", "--all"]);
+  await git(cwd, ["read-tree", "--reset", "-u", tree]);
+  await git(cwd, ["clean", "-fd", "--quiet"]);
+  await git(cwd, ["reset", "--quiet"]);
 }
 
 export async function commitAll(worktree: string, message: string): Promise<string | null> {

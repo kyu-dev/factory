@@ -1,6 +1,6 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { AgentStep } from "../../factory/factory.ts";
+import type { AgentStep } from "../pipeline.ts";
 import type { Harness, HarnessResult } from "../../harness/harness.ts";
 import { readTextIfExists } from "../../infra/fs.ts";
 import { verdictFeedback } from "../feedback.ts";
