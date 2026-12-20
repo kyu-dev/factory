@@ -15,9 +15,11 @@
 
 ## Architecture & Invariants
 
+- Clients: `herdr panel -> CLI (--json) -> core`. The CLI is the only in-process client of the core (`startRun`, `resumeRun` in `src/loop.ts`). The panel runs in another runtime, so it only calls `factory ... --json` and never reads run files for data. A run is its own process, so it survives the panel closing.
 - Strict one-way layers: `cli -> run -> steps -> harness | project | infra` (`src/cli.ts` is `cli`, `src/loop.ts` and `src/run/` are `run`). Never invert or bypass them.
-- Keep decision logic (state transitions, retry/iteration rules, feedback building) pure and separate from IO so it tests without spawning processes.
-- Verify observed facts, never LLM claims: check real exit codes, validate `factory.json` / `state.json` / `verdict.json` with `zod`, and enforce reviewer read-only via `git status --porcelain` before and after the step.
+- `src/loop.ts` only loops: execute the current step, then apply `nextState`. Every decision (step order, iteration budget, success, failure, interruption, resumability) lives in the pure functions of `src/run/transitions.ts`; `src/run/execute-step.ts` maps each step to its code and returns an outcome.
+- The current step is persisted in `state.json`, so `factory resume` restarts exactly the step that was running.
+- Verify observed facts, never LLM claims: check real exit codes, and validate `factory.json` / `state.json` / `verdict.json` with `zod`. The reviewer is read-only by construction: the worktree is snapshotted before the review and restored after it, even when it crashes or is stopped.
 - Persist state atomically on disk (write temp file + rename) so `factory resume` recovers cleanly after a crash.
 - No new dependency or abstraction before a second real caller.
 - If a rule can be enforced by TypeScript, the linter, or a test, put it there instead of adding prose here.

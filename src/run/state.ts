@@ -15,7 +15,7 @@ export const runStateSchema = z.strictObject({
   id: z.string(),
   task: z.string(),
   status: z.enum(["running", "succeeded", "failed", "interrupted"]),
-  step: z.enum(["setup", "coder", "gates", "reviewer"]),
+  step: z.enum(["setup", "coder", "gates", "commit", "reviewer"]),
   iteration: z.int().positive(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
@@ -33,17 +33,6 @@ export type AgentName = keyof RunState["sessions"];
 export interface Run {
   paths: RunPaths;
   state: RunState;
-}
-
-export function sendBack(
-  state: RunState,
-  feedback: string,
-  maxIterations: number,
-): Partial<RunState> {
-  if (state.iteration >= maxIterations) {
-    return { status: "failed", feedback, error: `Iteration budget spent (${maxIterations})` };
-  }
-  return { step: "coder", iteration: state.iteration + 1, feedback };
 }
 
 export function generateRunId(now: Date): string {
