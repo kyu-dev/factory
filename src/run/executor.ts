@@ -189,22 +189,39 @@ class RunExecutor {
     await this.emit({ type: "step_started", stepId: step.id, kind: step.kind, execution, directory });
 
     this.currentStepId = step.id;
-    const snapshot = await reviewerSnapshot(step, workspace.path);
-    const rawOutcome =
-      step.kind === "agent"
-        ? await this.executeAgent(step, workspace, directory, execution)
-        : await executeGateStep({
-            step,
-            cwd: workspace.path,
-            directory,
-            env: this.childEnvironment(workspace),
-            signal: this.context.signal,
-          });
-    const outcome = await guardReviewerWorktree(step, workspace.path, snapshot, rawOutcome);
+    const outcome = await this.runGuardedStep(step, workspace, directory, execution);
     await this.store.flush();
 
     await this.emit({ type: "step_finished", stepId: step.id, outcome: outcome.kind, summary: outcome.summary });
     return outcome;
+  }
+
+  private async runGuardedStep(step: Step, workspace: Workspace, directory: string, execution: number): Promise<StepOutcome> {
+    const snapshot = await reviewerSnapshot(step, workspace.path);
+    let completed = false;
+    try {
+      const rawOutcome = await this.dispatchStep(step, workspace, directory, execution);
+      const outcome = await guardReviewerWorktree(step, workspace.path, snapshot, rawOutcome);
+      completed = true;
+      return outcome;
+    } finally {
+      if (!completed && snapshot !== null) {
+        await restoreWorktree(workspace.path, snapshot);
+      }
+    }
+  }
+
+  private dispatchStep(step: Step, workspace: Workspace, directory: string, execution: number): Promise<StepOutcome> {
+    if (step.kind === "agent") {
+      return this.executeAgent(step, workspace, directory, execution);
+    }
+    return executeGateStep({
+      step,
+      cwd: workspace.path,
+      directory,
+      env: this.childEnvironment(workspace),
+      signal: this.context.signal,
+    });
   }
 
   private async executeAgent(

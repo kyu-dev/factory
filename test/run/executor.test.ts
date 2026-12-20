@@ -229,6 +229,31 @@ describe("executeRun", () => {
     expect(git(state.workspace!.path, "status", "--porcelain")).toBe("?? feature.txt");
   });
 
+  it("reverts reviewer edits when the run is aborted so resume does not commit them", async () => {
+    const fixture = await createFixture((repository) => projectConfig(repository, { setup: [], checks: ["test -f feature.txt"] }));
+    const controller = new AbortController();
+    const interruptedHarness = new ScriptedHarness([
+      writeInWorktree("feature.txt", "v1"),
+      async (invocation) => {
+        await writeFile(join(invocation.cwd, "feature.txt"), "reviewer edit");
+        await writeFile(join(invocation.cwd, "notes.txt"), "extra");
+        controller.abort();
+        throw new AbortedError();
+      },
+    ]);
+
+    const interrupted = await fixture.execute(interruptedHarness, controller.signal);
+    expect(interrupted.status).toBe("interrupted");
+    expect(interrupted.cursor?.stepId).toBe("reviewer");
+    expect(await readFile(join(interrupted.workspace!.path, "feature.txt"), "utf8")).toBe("v1");
+    expect(git(interrupted.workspace!.path, "status", "--porcelain")).toBe("?? feature.txt");
+
+    const resumed = await fixture.execute(new ScriptedHarness([writeVerdict({ pass: true })]));
+    expect(resumed.status).toBe("succeeded");
+    expect(git(resumed.workspace!.path, "show", "HEAD:feature.txt")).toBe("v1");
+    expect(git(resumed.workspace!.path, "status", "--porcelain")).toBe("");
+  });
+
   it("loads a state.json written before commit messages existed", async () => {
     const fixture = await createFixture((repository) => projectConfig(repository, { setup: [], checks: ["true"], reviewer: undefined }));
     const legacy = JSON.parse(await readFile(fixture.location.run.state, "utf8")) as Record<string, unknown>;
